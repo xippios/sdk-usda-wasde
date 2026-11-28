@@ -13,15 +13,15 @@ table of pages 12 to 15 (``parse.wasde_xml.LAYOUT``) is held against the latest 
 block titles each night (sdk-core ADR-0061, decision 12). The three list tasks and
 ``get_report_text`` run live through the fixture ``served``, which hands their downloads
 the session's copy of the file instead of fetching it again: each still asks ESMIS for
-the month's releases and for the release, so its lookups are live, and core's
-``AsyncClient.download`` copies the file of the format its URL names. Keyless requests,
-paced by esmis's client at 30 a minute, counted from this module: the reachability check
-1, ``list_releases`` 1 (page 0), the fixture 8 (page 0 for the month, then ``get_data``'s
-page 0, the release and the XML, the release and the XLS, and the PDF's release and file),
-``list_tables``, ``list_regions`` and ``get_report_text`` 2 each (page 0, the release) and
-``list_commodities`` 3 (page 0, the release for the XML and for the XLS): nineteen, three
-of them downloads, the XML, the XLS and the PDF. Assertions read shapes, counts and the
-rows' names, never a raw payload or a value, as every live run takes ``--tb=short``.
+the month's releases and for the release, so its lookups are live unless esmis's client
+answers them from its cache, which keeps an answer for 300 seconds, and core's
+``AsyncClient.download`` copies the file of the format its URL names. The requests are
+keyless, paced by esmis's client at 30 a minute, and three of them are downloads, the XML,
+the XLS and the PDF. Core's testing plugin prints the run's count as ``requests sent by the
+live run: <n>``, the line in the log of ``live.yml`` that ``/release-prep`` cites. Each
+task's smoke test reaches upstream, so no probe of the base URL stands beside them.
+Assertions read shapes, counts and the rows' names, never a raw payload or a value, as
+every live run takes ``--tb=short``.
 """
 
 import shutil
@@ -31,14 +31,12 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 from pypdf import PdfReader
 from xippios.core import AsyncClient, Downloaded, Result
 from xippios.usda.esmis import tasks as esmis
 
 from xippios.usda.wasde import tasks
-from xippios.usda.wasde._client import BASE_URL, config
 from xippios.usda.wasde.models import WasdeRecord
 from xippios.usda.wasde.parse import (
     parse_wasde_pdf,
@@ -130,19 +128,11 @@ def served(latest: Latest, monkeypatch: pytest.MonkeyPatch) -> Latest:
     return latest
 
 
-async def test_upstream_answers() -> None:
-    """The base URL answers without a server error: a plain request, any answer below 500."""
-    async with httpx.AsyncClient(
-        headers={"User-Agent": config.user_agent},
-        timeout=config.timeouts.to_httpx(),
-        follow_redirects=True,
-    ) as http:
-        response = await http.get(BASE_URL)
-    assert response.status_code < 500
-
-
 async def test_list_releases_live() -> None:
-    """Three months back, one page: WASDE releases monthly, with a gap of 63 days at most."""
+    """Three months back, page 0 and the page after it, whose newest release ends the walk.
+
+    WASDE releases monthly, with a gap of 63 days at most.
+    """
     result = await tasks.list_releases_async(since=date.today() - timedelta(days=93))
     assert result.data
     for release in result.data:
