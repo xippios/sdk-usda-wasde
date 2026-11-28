@@ -19,17 +19,18 @@ classifiers = [
 ]
 dependencies = [
   "pypdf>=6.21",
-  "xippios-core~=0.4.0",
-  "xippios-usda-esmis~=0.3.0",
+  "xippios-core~=0.5.0",
+  "xippios-usda-esmis~=0.4.0",
   "xlrd>=2.0.2",
 ]
 
 [project.optional-dependencies]
-mcp = ["xippios-core[mcp]~=0.4.0"]
-http = ["xippios-core[http]~=0.4.0"]
-testing = ["xippios-core[testing]~=0.4.0"]
+mcp = ["xippios-core[mcp]~=0.5.0"]
+http = ["xippios-core[http]~=0.5.0"]
+testing = ["xippios-core[testing]~=0.5.0"]
 
 [project.scripts]
+# The servers' entry points, the template's; a script of the package's own goes after them.
 xippios-usda-wasde-mcp = "xippios.usda.wasde.mcp:run"
 
 [project.urls]
@@ -74,7 +75,15 @@ include = ["/src", "/docs", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = ["docs", ".claude"]
+# The ADR index script and the two release scripts are the organization's one version each,
+# carried byte for byte, so ruff leaves them alone; mypy still checks them.
+extend-exclude = [
+  "docs",
+  ".claude",
+  "scripts/adr_index.py",
+  "scripts/changelog_assemble.py",
+  "scripts/release_prepare.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF", "D", "ANN", "PTH", "PT", "T20", "C4"]
@@ -89,7 +98,7 @@ convention = "google"
 
 [tool.ruff.lint.isort]
 known-first-party = ["xippios.usda.wasde"]
-known-third-party = ["xippios.core"]
+known-third-party = ["xippios.core", "xippios.usda.esmis"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "ANN"]
