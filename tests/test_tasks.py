@@ -154,6 +154,26 @@ def test_a_tool_s_description_stays_under_1000_characters(name: str) -> None:
     assert "Requests" in description, "each states the most requests one call spends"
 
 
+MOST_BESIDE_THE_WALK = {
+    "get_data": 3,
+    "list_tables": 2,
+    "list_commodities": 3,
+    "list_regions": 2,
+    "get_report_text": 3,
+}
+"""The requests a month's task sends beside its walk: the release and each file it can read."""
+
+
+@pytest.mark.parametrize("name", sorted(MOST_BESIDE_THE_WALK))
+def test_a_month_s_description_states_the_walk_s_bound(name: str) -> None:
+    """The most a call sends rests on the walk's bound of pages, never on a count of pages
+    that grows by one with every 25 releases (conventions §8)."""
+    description = " ".join((inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].split())
+    assert f"at most {esmis.WALK_PAGES}," in description
+    assert f": {esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]} at most." in description
+    assert "July 2010)" not in description, "no count of pages that a release moves"
+
+
 def test_list_releases_projects_esmis_releases(replay_fixture: ReplayFixture) -> None:
     """Page 0 holds the releases of 2026, and page 1, whose newest is of 2024, ends the walk."""
     route, after_it = replay_pages(replay_fixture)
