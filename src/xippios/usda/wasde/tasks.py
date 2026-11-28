@@ -351,8 +351,8 @@ async def get_data_async(
     12 to 15 the commodity is the block title of the release's XLS, else the report's
     layout (``commodity_source``). The filters keep the records whose ``_label`` equals
     them. Requests, each tried up to 4 times: the pages of ESMIS's list from the newest to
-    one past the month, 25 releases a page (2 for the last two years, 10 for July 2010),
-    the release, the XML, and the XLS for a record of pages 12 to 15: 13 at most. A month
+    one past the month, 25 releases a page (2 for the last two years), at most 24, the
+    release, the XML, and the XLS for a record of pages 12 to 15: 27 at most. A month
     before July 2010 raises ``InvalidRequestError`` before anything is sent; a past month
     without a WASDE gives the empty list and a note, a later one ``NotFoundError``.
 
@@ -401,8 +401,8 @@ async def list_tables_async(
     the release's XML: 35 for October 2026, from ``"World and U.S. Supply and Use for
     Grains  1/"`` to the reliability tables. A row's ``table_label`` is what ``get_data``'s
     ``table`` compares. Requests, each tried up to 4 times: the pages of ESMIS's list from
-    the newest to one past the month, 25 releases a page (2 for the last two years, 10 for
-    July 2010), then the release and the XML: 12 at most. A month before July 2010 raises
+    the newest to one past the month, 25 releases a page (2 for the last two years), at most
+    24, then the release and the XML: 26 at most. A month before July 2010 raises
     ``InvalidRequestError`` before anything is sent, a past month without a WASDE answers
     the empty list with a note, and a month after the latest raises ``NotFoundError``.
 
@@ -442,8 +442,8 @@ async def list_commodities_async(
     ``"Corn"`` the world corn pages. A row's ``commodity_label`` is what ``get_data``'s
     ``commodity`` compares, and its ``tables`` the tables that print it. Requests, each tried
     up to 4 times: the pages of ESMIS's list from the newest to one past the month, 25
-    releases a page (2 for the last two years, 10 for July 2010), the release, the XML and
-    the XLS: 13 at most. A month before July 2010 raises ``InvalidRequestError`` before
+    releases a page (2 for the last two years), at most 24, the release, the XML and the
+    XLS: 27 at most. A month before July 2010 raises ``InvalidRequestError`` before
     anything is sent, a past month without a WASDE answers the empty list with a note, and
     a month after the latest raises ``NotFoundError``.
 
@@ -492,8 +492,8 @@ async def list_regions_async(
     row for each: ``"World"``, ``"World  2/"`` and ``"World  3/"`` all read ``"World"``. A
     row's ``region_label`` is what ``get_data``'s ``region`` compares, and its ``tables``
     the tables that print it. Requests, each tried up to 4 times: the pages of ESMIS's list
-    from the newest to one past the month, 25 releases a page (2 for the last two years, 10
-    for July 2010), then the release and the XML: 12 at most. A month before July 2010
+    from the newest to one past the month, 25 releases a page (2 for the last two years), at
+    most 24, then the release and the XML: 26 at most. A month before July 2010
     raises ``InvalidRequestError`` before anything is sent, a past month without a WASDE
     answers the empty list with a note, and a month after the latest ``NotFoundError``.
 
