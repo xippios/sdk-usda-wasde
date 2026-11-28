@@ -1,0 +1,1 @@
+- `meta.retrieved_at` of a task that reads a file is the oldest time of the answers it read, ESMIS's list of releases among them, where it was the time of the file's download. (https://github.com/xippios/sdk-core/issues/479)
