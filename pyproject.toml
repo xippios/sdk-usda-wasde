@@ -50,8 +50,8 @@ dev = [
   "respx>=0.22",
   "anyio>=4",
   "detect-secrets>=1.5",
-  # Pinned to the `# /// script` block of scripts/refresh_upstream.py, so that mypy --strict
-  # reads its types; the two pins move together.
+  # The converter of the HTML pages in the reduce of scripts/refresh_upstream.py, which runs
+  # in the project's environment: pinned here alone, so that mypy --strict reads its types.
   "markdownify==1.2.3",
   "types-xlrd>=2.0.0.20260518",
   # Writes the XLS sample in scripts/cut_sample.py and the small workbooks of the parser
