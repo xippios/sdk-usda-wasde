@@ -100,17 +100,21 @@ __all__ = [
 BULK_TASKS: frozenset[str] = frozenset()
 
 # MCP_CAPS, only where a tool needs a result cap of its own (conventions §8, sdk-core
-# ADR-0038). get_data's holds one table whole, which an agent reads as one, as get_table's
-# 400 rows did in 0.2.0 (ADR-0038, decision 4): measured on the nine XML samples of October
-# 2026, the largest table is page 35's, 252 records of 325,339 bytes, and the longest has
-# 280 records, so 400 rows and six times the default bytes, 393,216, hold each with room
-# (tests/test_tasks.py). It is unpaged: a continuation would run the task again and
-# download the month's file again (sdk-core ADR-0061, decision 9). Its note names the
-# filters (ADR-0038, decision 2). Every other tool keeps the default, 200 rows or 64 KB.
+# ADR-0038). get_data's holds every table of a month whole, which an agent reads as one
+# (ADR-0038, decision 4), by the maintainer's decision on the review of the cap: measured on
+# the three files that docs/upstream/OBSERVED.md records as read whole, 2020-10, 2024-12 and
+# 2025-05, the largest and the longest of their 34 tables is World Cotton Supply and Use,
+# pages 26 and 27 under one title, 588 records of at most 508,255 bytes, so 640 rows, room
+# for one more region of 28 records, and 655,360 bytes, ten times the default and more than
+# a quarter above that, hold it; the nine samples' largest, page 35's, is 325,339 bytes
+# (tests/test_tasks.py). An answer may pass 500,000 bytes. It is unpaged: a continuation
+# would run the task again and download the month's file again (sdk-core ADR-0061,
+# decision 9). Its note names the filters and the tools that list them (ADR-0038, decisions
+# 2 and 3). Every other tool keeps the default, 200 rows or 64 KB.
 MCP_CAPS: Mapping[str, ResultCap] = {
     "get_data": ResultCap(
-        max_rows=400,
-        max_bytes=393_216,
+        max_rows=640,
+        max_bytes=655_360,
         note=(
             "pass table, from usda_wasde_list_tables, to read one table whole, and commodity "
             "or region, from usda_wasde_list_commodities and usda_wasde_list_regions, to read "
