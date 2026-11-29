@@ -13,11 +13,12 @@ instead, named after the service, and this file says so (conventions §2).
 
 ```
 src/xippios/usda/wasde/
-  _client.py       the client of the scripts alone: no task sends through it, since every
+  _client.py       the client of one request alone: no task sends through it, since every
                    request of a task goes through xippios-usda-esmis's tasks (sdk-core
-                   ADR-0021), and scripts/cut_sample.py sends its one download through it by
-                   core's send_once; the package holds no errors.py, since it refuses with
-                   core's errors
+                   ADR-0021), and scripts/cut_sample.py sends through it, by core's
+                   send_once, only the file's GET whose exchange it records as the download
+                   fixture; the package holds no errors.py, since it refuses with core's
+                   errors
   models.py        also Release, esmis's release projected; WasdeRecord with WasdeFootnote,
                    one value of a release's XML, complete in itself; WasdeTable,
                    WasdeCommodity and WasdeRegion, the rows of the three list tasks; and
@@ -31,13 +32,15 @@ src/xippios/usda/wasde/
                    pages 12 to 15, with xlrd; wasde_pdf.py, parse_wasde_pdf, the narrative
                    pages of a PDF, with pypdf
 scripts/
-  cut_sample.py    downloads one file of one release once (--format xml, xls or pdf) and
-                   writes its samples under tests/fixtures/files/wasde_<format>/ (XML pages
-                   cut verbatim, XLS sheets copied cell by cell with xlwt, a PDF whole) and,
-                   if asked, the download fixture
-  probe_releases.py  reads one file of each of eight older and revised releases with the
-                   readers and prints a line a file, the evidence of OBSERVED.md's note
-                   "Older and revised files"; --keep and --from read kept files again
+  cut_sample.py    downloads one file of one release once (--format xml, xls or pdf) by
+                   xippios-usda-esmis's download_release_file, or by core's send_once where
+                   it records the download fixture, and writes its samples under
+                   tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, XLS sheets
+                   copied cell by cell with xlwt, a PDF whole) and, if asked, that fixture
+  probe_releases.py  downloads one file of each of eight older and revised releases by
+                   xippios-usda-esmis's download_release_file, reads it with the readers and
+                   prints a line a file, the evidence of OBSERVED.md's note "Older and
+                   revised files"; --keep and --from read kept files again
 tests/
   fixtures/        esmis's answers under esmis's wrapper names: release_find_by_identifier/,
                    WASDE's release pages 0 and 1, release_find_by_id/, and the XML, XLS and

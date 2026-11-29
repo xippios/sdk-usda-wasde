@@ -6,8 +6,11 @@ file, or the first rows of one as conventions §10 allows, never typed in by han
 here: the release id, the URL, the bytes and sha256 of the full file as upstream serves
 it, and the UTC time it was fetched, with `Z`.
 
-Every sample is written by `scripts/cut_sample.py` from one download of the file through
-xippios-usda-esmis, which prints its row below; Kept says what of the file it holds.
+Every sample is written by `scripts/cut_sample.py` from one download of the file, which
+prints its row below; Kept says what of the file it holds. The download is
+xippios-usda-esmis's `download_release_file`, or, where the run records the download's
+fixture, one GET by core's `send_once` through this package's client after
+xippios-usda-esmis's `get_release` read the release.
 
 - `wasde_xml/` holds verbatim cuts of the October 2026 release's XML: the file's leading
   bytes up to and including the root's opening tag, the pages kept (`<srNN>` to
