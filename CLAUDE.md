@@ -164,8 +164,19 @@ where it changes them.
   tables, its `commodity` and `region` a commodity's rows, and the first row of
   `list_releases` the latest release. The package packages no list and builds none, so no
   reference refresh runs before a release (conventions §12), and `.copier-answers.yml`
-  records `has_reference_data: false`. No tool has a cap of its own (`MCP_CAPS` is empty):
-  each keeps core's default, 200 rows or 64 KB, whose note names the narrowing.
+  records `has_reference_data: false`. `get_data` alone has a cap of its own over MCP
+  (`MCP_CAPS`; sdk-core ADR-0038, decision 4): 640 rows or 655,360 bytes, which hold every
+  table of a month whole, so one answer may pass 500,000 bytes. The measure is of the three
+  files that `docs/upstream/OBSERVED.md` records as read whole, 2020-10, 2024-12 and
+  2025-05: of their 34 tables the largest and the longest is `World Cotton Supply and Use`,
+  whose title heads pages 26 and 27, 588 records of at most 508,255 bytes, with room for
+  one more region of 28 records; the nine samples' largest, page 35's, is 325,339 bytes.
+  The files are not committed, so `tests/test_tasks.py` holds the rows against
+  `OBSERVED.md`'s count of the pages' values and the bytes as measured. It is unpaged,
+  since a continuation would run the task again and download the month's file again
+  (sdk-core ADR-0061, decision 9), and its note names `table`, `commodity` and `region`
+  with the tools that list their values (ADR-0038, decisions 2 and 3). Every other tool
+  keeps core's default, 200 rows or 64 KB.
 - **The narrative.** `get_report_text(year, month)` reads the release's XLS, sheet
   `WASDE Text` (`parse/wasde_xls.py`): one string per row with text, verbatim (25 for
   October 2026, the first `WASDE - 676\r`). A release without an XLS, or whose XLS has no
