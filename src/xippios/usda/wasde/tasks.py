@@ -270,8 +270,14 @@ def _meta(
     release: Release,
     request: dict[str, object],
     *read: ResultMeta,
+    xls_url: str | None = None,
 ) -> ResultMeta:
-    """The meta of a task that reads a release's file, dated by its oldest read (§4)."""
+    """The meta of a task that reads a release's file, dated by its oldest read (§4).
+
+    ``request`` is what the caller gave, with the release id, the file's URL and, where a
+    record read its commodity from the XLS, ``xls_url``, built whole by ``ResultMeta``, so
+    that its drop of a top-level ``None`` and its redaction reach every key (conventions §4).
+    """
     return ResultMeta(
         source=SOURCE,
         endpoint=downloaded.meta.endpoint,
@@ -280,9 +286,10 @@ def _meta(
         published_at_naive=downloaded.meta.published_at_naive,
         vintage=release.id,
         request={
-            **{name: value for name, value in request.items() if value is not None},
+            **request,
             "release_id": int(release.id),
             "url": downloaded.meta.request["url"],
+            "xls_url": xls_url,
         },
     )
 
@@ -338,10 +345,7 @@ async def _read(
                 if any(record.commodity_source == "xls" for record in records):
                     xls_url = str(workbook.meta.request["url"])
                     read.append(workbook.meta)
-    meta = _meta(downloaded, release, request, *read)
-    if xls_url is not None:
-        meta.request["xls_url"] = xls_url
-    return Result(data=records, meta=meta)
+    return Result(data=records, meta=_meta(downloaded, release, request, *read, xls_url=xls_url))
 
 
 def _parsed[T](downloaded: Result[Downloaded], release: Release, parse: Callable[[], T]) -> T:
