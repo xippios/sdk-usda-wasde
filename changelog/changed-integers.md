@@ -1,0 +1,1 @@
+- A number without fractional digits is a JSON integer in the answers, a `value_number` of `2141` where v0.2.0's `value` read `2141.0`. (https://github.com/xippios/sdk-core/issues/478)

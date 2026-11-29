@@ -26,11 +26,13 @@ Each sample's provenance row for ``tests/fixtures/files/README.md`` is printed: 
 id, the URL, the bytes and sha256 of the whole file, what was kept and the UTC time it was
 fetched.
 
-One run downloads the file once, through xippios-usda-esmis: the release's catalog entry
-with its ``list_release_files`` task (one request), then the first of its files in the
-format, the one esmis's ``download_release_file`` picks, with one GET through esmis's
-configured client, retried never, as core's recorder sends it (one request, the whole
-file); a recording script may use esmis's client, the package never does (sdk-core ADR-0021).
+One run downloads the file once: the release's catalog entry by xippios-usda-esmis's
+``get_release`` task (one request, up to 4 attempts with esmis's retries), whose files
+``Release.release_files()`` reads, then the first of its files in the format, the one
+esmis's ``download_release_file`` picks, with one GET by core's ``send_once`` through this
+package's client, sent once and never retried, as core's recorder sends it (one request,
+the whole file). The script imports xippios-usda-esmis's tasks alone, nothing private of it
+(sdk-core ADR-0021; https://github.com/xippios/sdk-usda-wasde/issues/29).
 
 ``--fixture <case>`` also writes the download's replay fixture,
 ``tests/fixtures/download_release_file/<file>_<ext>.json`` (``wasde1026_xml.json``), or the
@@ -77,16 +79,18 @@ from pathlib import Path
 import httpx
 import xlrd
 import xlwt
-from xippios.core import AsyncClient, RetryPolicy, sync
+from xippios.core import sync
 from xippios.core.testing import (
     Scrub,
     fixture_from_response,
     fixture_path,
     fixture_text,
+    send_once,
     write_fixture,
 )
 from xippios.usda.esmis import tasks as esmis
-from xippios.usda.esmis._client import config
+
+from xippios.usda.wasde._client import client
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ROOT / "tests" / "fixtures" / "files"
@@ -244,13 +248,12 @@ def copy_sheets(content: bytes, names: Sequence[str]) -> Sample:
 
 async def fetch(release_id: int, format: str) -> tuple[str, httpx.Response, datetime]:
     """The release's first file in ``format``: its URL, the response and when it arrived."""
-    files = await esmis.list_release_files_async(release_id)
-    chosen = next((file for file in files.data if file.format == format), None)
+    files = (await esmis.get_release_async(release_id)).data.release_files()
+    chosen = next((file for file in files if file.format == format), None)
     if chosen is None:
-        formats = ", ".join(dict.fromkeys(file.format for file in files.data)) or "none"
+        formats = ", ".join(dict.fromkeys(file.format for file in files)) or "none"
         raise SystemExit(f"release {release_id} has no {format} file; its formats: {formats}")
-    client = AsyncClient(dataclasses.replace(config, retry=RetryPolicy(max_attempts=1)))
-    response = await client.request("GET", chosen.url, raise_on_error=False)
+    response = await send_once.async_fn(client, chosen.url, max_read_bytes=None)
     fetched = datetime.now(UTC).replace(microsecond=0)
     if response.status_code != 200:
         raise SystemExit(f"GET {chosen.name} answered HTTP {response.status_code}")

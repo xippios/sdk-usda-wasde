@@ -1,0 +1,1 @@
+- A task reads a page of ESMIS's list of releases or a release once within 300 seconds, from xippios-usda-esmis's response cache: a task that downloads a month's XML and XLS looks its release up once, and a second call of the month within that time sends only its downloads. (sdk-core ADR-0061, https://github.com/xippios/sdk-core/issues/479)

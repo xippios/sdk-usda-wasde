@@ -1,20 +1,15 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.4.0
+_commit: v0.5.0
 _src_path: https://github.com/xippios/sdk-template.git
-api_base_url: https://esmis.nal.usda.gov
 api_key_env: ''
 core_git_ref: ''
-core_version: 0.4.0
-gateway: none
+core_version: 0.5.0
 has_files: true
-has_reference_data: true
-human: jdidaskalu
+has_reference_data: false
 import_path: usda.wasde
 live_secrets: '[]'
-rate_limit_burst: 1
-rate_limit_per_minute: 30
-rate_limit_provenance: self-imposed
-source_dependencies: '[{name: usda-esmis, minor: "0.3", key_env: ""}]'
+shape: source
+source_dependencies: '[{name: usda-esmis, minor: "0.4", key_env: ""}]'
 source_name: USDA WAOB World Agricultural Supply and Demand Estimates
 source_slug: usda-wasde
 tenant_param: ''

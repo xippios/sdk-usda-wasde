@@ -2,125 +2,34 @@
 
 `xippios-usda-wasde` wraps USDA WAOB World Agricultural Supply and Demand Estimates as a typed Python client, an MCP server
 and FastAPI routes, built on `xippios-core`. This file holds what an agent needs to work on
-the package: what it wraps, its layout, its commands and its code rules. The documents it
+the package: what it wraps, its layout, its commands and what only it knows. The documents it
 follows, sdk-core's conventions among them, are listed under
-[`## Documents` in the README](README.md#documents); read them before you change a file.
+[`## Documents` in the README](README.md#documents); read them before you change a file. The
+rules that no change breaks stand in `.claude/rules/never.md`, which Claude Code loads with
+this file.
 
 ## What this package wraps
 
 | | |
 | --- | --- |
 | Upstream | USDA WAOB World Agricultural Supply and Demand Estimates, https://www.usda.gov/oce/commodity/wasde |
-| API base URL | `https://esmis.nal.usda.gov`, ESMIS, which catalogs WASDE's releases and serves their files; this package reaches it only through `xippios-usda-esmis`'s tasks, and its own client sends nothing in 0.2.0 |
-| Documentation | https://esmis.nal.usda.gov/publication/world-agricultural-supply-and-demand-estimates and WAOB's pages under https://www.usda.gov/oce/commodity/wasde, snapshotted in `docs/upstream/` by `scripts/refresh_upstream.py` (`/refresh-upstream`); a page www.usda.gov refuses to automated requests is kept from USDA's CDN origin, usda.azureedge.us; no page names an OpenAPI or Swagger document, so `SPEC_URL` is `None`; the file layouts, as observed, in `docs/upstream/OBSERVED.md`, each note with the release file or sample it was read from |
+| API base URL | `https://esmis.nal.usda.gov`, ESMIS, which catalogs WASDE's releases and serves their files; this package's tasks reach it only through `xippios-usda-esmis`'s tasks, and its own client serves the scripts that fetch a release's file, `scripts/cut_sample.py` and `scripts/probe_releases.py` |
+| Documentation | https://esmis.nal.usda.gov/publication/world-agricultural-supply-and-demand-estimates and WAOB's pages under https://www.usda.gov/oce/commodity/wasde, snapshotted in `docs/upstream/` by `scripts/refresh_upstream.py` (`/refresh-upstream`); a page www.usda.gov refuses to automated requests is declared twice, at www.usda.gov by its status and at USDA's CDN origin, usda.azureedge.us, which keeps its file; no page names an OpenAPI or Swagger document; the file layouts, as observed, in `docs/upstream/OBSERVED.md`, each note with the release file or sample it was read from |
 | Credentials | none; the API is open |
-| Rate limit | 30 requests per minute, burst 1, esmis's self-imposed pace (upstream documents no limit; sdk-core ADR-0033), kept by `xippios-usda-esmis`'s client, through which every request goes; `_client.py` configures the same pace for a client that sends nothing; no hourly or daily quota documented |
+| Rate limit | 30 requests per minute, burst 1, esmis's self-imposed pace (upstream documents no limit; sdk-core ADR-0033), kept by `xippios-usda-esmis`'s client, through which every request of a task goes and which keeps its answers in core's response cache for 300 seconds; `_client.py` configures the same pace for the scripts' client; no hourly or daily quota documented |
 | Write tools | no, this package is read-only |
-| Files | a release carries XML, XLS, TXT and PDF since 2016-10 (`docs/upstream/OBSERVED.md`); parsed in `parse/`, one module per file kind: the XML with the standard library's `xml.etree.ElementTree` (`parse/wasde_xml.py`); the XLS's narrative, sheet `WASDE Text`, with xlrd, a dependency (`parse/wasde_xls.py`), whose block titles of pages 12 to 15 the refresh script reads as well (`_vocabulary.py`); the PDF's narrative pages with pypdf, a dependency, text only (`parse/wasde_pdf.py`; sdk-core ADR-0020 decision 4); the TXT is not read; the parser tests read the samples under `tests/fixtures/files/`, their provenance in its `README.md` (sdk-core ADR-0020) |
-| Depends on | `xippios-usda-esmis~=0.3.0`: the task layer and its models only, never `api/` or `_client`; this package's servers serve its own tasks, and an agent that wants a dependency's tools runs that package's server (sdk-core ADR-0021); used to list WASDE's releases in ESMIS's catalog and to download their files |
+| Files | a release carries XML, XLS, TXT and PDF since 2016-10 (`docs/upstream/OBSERVED.md`); parsed in `parse/`, one module per file kind: the XML with the standard library's `xml.etree.ElementTree` (`parse/wasde_xml.py`); the XLS's narrative, sheet `WASDE Text`, with xlrd, a dependency (`parse/wasde_xls.py`), and the block titles of pages 12 to 15 in its page sheets (`read_block_titles`); the PDF's narrative pages with pypdf, a dependency, text only (`parse/wasde_pdf.py`; sdk-core ADR-0020 decision 4); the TXT is not read; the parser tests read the samples under `tests/fixtures/files/`, their provenance in its `README.md` (sdk-core ADR-0020) |
+| Depends on | `xippios-usda-esmis~=0.4.0`: the task layer and its models only, never `api/` or `_client`; this package's servers serve its own tasks, and an agent that wants a dependency's tools runs that package's server (sdk-core ADR-0021); used to list WASDE's releases in ESMIS's catalog and to download their files |
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API.
 
 ## Layout
 
-```
-src/xippios/usda/wasde/
-  __init__.py      public surface: __version__ and re-exported task functions
-  py.typed         PEP 561 marker; consumers' mypy --strict needs it
-  _version.py      __version__ from distribution metadata
-  _client.py       the one configured AsyncClient (base URL, rate limit), ENV_VARS and classify,
-                   upstream's documented error shapes
-  errors.py        the package's own error classes, where conventions §5 calls for one
-  models.py        pydantic models mirroring upstream payloads (UpstreamModel); by the
-                   family's precedent also an enumeration written by hand, for a value set
-                   upstream documents and no packaged list renders. Here: Release, esmis's
-                   release re-shaped, WasdeXmlCell, one value of a release's XML file,
-                   WasdeTableValue, its projection without the page's labels that the
-                   slices answer, WasdeXlsText and WasdePdfPage, a paragraph of its XLS's
-                   narrative and a narrative page of its PDF, and Table, Commodity, Region
-                   and Attribute, the records of the four packaged lists
-  api/             endpoint wrappers, one module per upstream operation (conventions §2);
-                   empty here: the package wraps no endpoint of its own; ESMIS's catalog
-                   and the download are xippios-usda-esmis's tasks (sdk-core ADR-0021)
-  parse/           file parsers, one module per file kind: parse_<file_kind>(path) -> list[Model];
-                   wasde_xml.py, parse_wasde_xml; wasde_xls.py, parse_wasde_xls (the
-                   narrative sheet); wasde_pdf.py, parse_wasde_pdf (the narrative pages)
-  _vocabulary.py   the rules that build the four packaged lists from a release's XML records
-                   and its XLS's block titles (xlrd), and differences, which compares two
-                   releases' lists in what no release changes; the refresh script and the
-                   tests call them, no task does
-  tasks.py         task functions; __all__ is what the adapters register, but BULK_TASKS,
-                   the Python-only ones; MCP_CAPS any per-tool result caps
-  mcp.py           xippios-usda-wasde-mcp entry point: build() the tool set, server
-  http.py          FastAPI router
-  params.py        PACKAGED_LISTS, the four packaged lists' names
-  enums.py         empty: no value list is packaged, so no enum is generated
-  reference/       table.json, commodity.json, region.json and attribute.json, PackagedList
-                   files, plus README with provenance
-scripts/
-  refresh_reference.py   downloads the latest release's XML and XLS through esmis (five
-                         requests), builds the four lists with _vocabulary and writes them
-                         with PackagedList.write; --keep and --from rebuild from kept files
-  cut_sample.py          downloads one file of one release through esmis once (--format xml,
-                         xls or pdf), writes its samples under tests/fixtures/files/wasde_<format>/
-                         (XML pages cut verbatim, XLS sheets copied cell by cell with xlwt, a
-                         PDF whole) and, if asked, the download fixture
-  refresh_upstream.py    captures docs/upstream/ and writes FETCHED.md (/refresh-upstream): the
-                         ESMIS and WAOB pages, www.usda.gov first, USDA's CDN origin where
-                         www.usda.gov refuses
-  adr_index.py           writes docs/adr.md and docs/adr.json from the records in docs/adr/;
-                         --check fails while either is stale
-tests/
-  conftest.py      enables xippios.core.testing.plugin, which keeps the run offline
-  fixtures/        recorded responses, <wrapper>/<case>.json, never hand-written: esmis's
-                   catalog answers under esmis's wrapper names (release_find_by_identifier/,
-                   release_find_by_id/), the XML, XLS and PDF downloads under the task that
-                   sends them (download_release_file/)
-  fixtures/files/  a sample of each file kind, <file_kind>/<case>.<ext>; README.md, their provenance
-  test_family.py   core's family check, one line: namespace levels, py.typed, __version__,
-                   the adapters serving exactly the tasks, task shapes and docstrings, the
-                   README status table, the template tag, the core bound
-  test_parse.py    the XML parser's tests on the samples
-  test_parse_xls.py, test_parse_pdf.py  the narrative parsers' tests on the XLS and PDF
-                   samples, their refusals on workbooks and PDFs written in the test
-  test_tasks.py    per-task replay tests, every tool through the MCP server, the list tasks
-                   on the packaged files
-  test_reference.py  the packaged lists against the samples, the list rules and refusals
-  test_cut_sample.py  cut_sample.py's download fixture, its sample marked, written offline
-  test_refresh_upstream.py  FETCHED.md as the capture script renders it, offline: the row of
-                   OBSERVED.md, the table Not fetched, each linked page fetched or a row
-  test_observed.py docs/upstream/OBSERVED.md as committed: the release files it was
-                   written from, each note's date and file, every cited file present
-  test_live.py     @pytest.mark.live smoke tests, one per task, the live parser tests on the
-                   latest XML, XLS and PDF, and the packaged lists against the latest XML and
-                   XLS, which one session fixture fetches once with the PDF
-docs/
-  upstream/        documentation snapshot, FETCHED.md, and OBSERVED.md, the notes written
-                   by hand: the release files' layouts and the catalog as observed
-  adr/             this package's design decisions, one NNNN-<slug>.md record each, laid
-                   out in its README.md
-  adr.md           the index of the decisions, written by scripts/adr_index.py, never by hand
-  adr.json         the same index, for machines
-  reports/         dated reports, the evidence a decision cites, laid out in its README.md
-changelog/         the next release's changelog entries, one fragment per change, laid out
-                   in its README.md
-CHANGELOG.md       the releases, each section assembled from the fragments
-.github/workflows/ ci.yml (the required ci check, with the changelog and fixture-size steps),
-                   publish.yml (the release train: tag, build, PyPI), live.yml (nightly live
-                   tests), organization.yml (the organization's checks from xippios/.github:
-                   conventions, a review of a pull request against the documents the README
-                   lists, and adr-index, which runs scripts/adr_index.py --check),
-                   siblings.yml (the sibling proof of sdk-core ADR-0006: this wheel beside the
-                   siblings under xippios.usda and the source packages it depends on (sdk-core ADR-0021), a visible check the ruleset does not require)
-.github/scripts/   check-siblings.sh, which siblings.yml runs; the template's, as is the workflow
-.claude/commands/  add-endpoint, record-fixture, refresh-upstream, refresh-reference-data, release-prep
-```
+What this package adds to the family's tree, and its import path, stand in `docs/layout.md`,
+imported here:
 
-The import path is `xippios.usda.wasde` (sdk-core ADR-0006); `src/xippios/` is a
-namespace package, and so is `src/xippios/usda/`, the provider level.
-Where the API's operation ids repeat across its services, `api/` keeps one module per service
-instead, named after the service, and this Layout says so (conventions §2).
+@docs/layout.md
 
 ## Commands
 
@@ -130,16 +39,11 @@ uv run pytest                      # offline, replays the fixtures
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pre-commit run --all-files
-python3 scripts/adr_index.py --check   # the index matches the records in docs/adr/
+python3 -I scripts/adr_index.py --check   # the index matches the records in docs/adr/
 uv run pytest -m live --tb=short --assert=plain   # needs XIPPIOS_LIVE_TESTS=1
 
 uv run xippios-usda-wasde-mcp   # stdio; add --http for streamable HTTP
 ```
-
-`uv run pytest` is offline: core's plugin refuses the network and skips the rate limiter's
-waits in every test not marked `live` (conventions §10, sdk-core ADR-0035). A test that
-asserts a limiter wait or a quota pause is marked `rate_limited`, one that must reach the
-network `network`.
 
 `.github/workflows/live.yml` runs the live tests nightly at 02:26 UTC, a time derived from
 the slug, and on demand; a pull request never runs them.
@@ -150,73 +54,23 @@ the first keeps a failing test's frame arguments out of it, a raw upstream paylo
 them, and the second the values a failed `assert` compares. A live test asserts on shapes
 and counts, never on a raw payload.
 
-## Code rules
-
-- Three layers (sdk-core ADR-0001, conventions §2): endpoint wrappers in `api/`, task
-  functions in `tasks.py`, adapters in `mcp.py` and `http.py`. The adapters register
-  `tasks.__all__` and call only tasks, the tasks call only wrappers and reference data, and
-  a wrapper returns models.
-- Upstream's documented error shapes go into `classify` in `_client.py`, once, and an error
-  class of the package's own into `errors.py`; a wrapper never inspects a status code
-  (conventions §5, §6).
-- One limiter paces each host the package sends to (conventions §2, §6). A second base URL
-  on the host of the API base URL goes through the one `client` of `_client.py` by its
-  absolute URL, and `classify`'s path checks name both bases. An origin or mirror that the
-  publisher runs itself, where its canonical host refuses automated requests, takes that
-  host's pace through the same client, and `docs/upstream/` names both hosts; a mirror that
-  anyone else runs is never sent to. A host that a dependency sends to is reached through
-  the dependency's tasks alone. Any other host gets a client of its own in `_client.py`,
-  its base URL and its `RateLimit` beside the first's, and a row of its own in the table
-  under What this package wraps, with its pace and where the pace comes from.
-- A change brings its tests, written before the code, and passes the offline checks above;
-  its changelog entry is a fragment under `changelog/`, one file holding its bullet, as
-  `changelog/README.md` lays it out (conventions §12). Commit subjects follow Conventional
-  Commits (conventions §13): the rule binds a pull request's own commits, not the commit
-  that lands the pull request on `main`, whose subject GitHub writes.
-- `ruff` leaves `docs/` and `.claude/` alone (`pyproject.toml`), so the upstream snapshot
-  keeps its bytes: never reformat it.
-- A convention that seems wrong is followed anyway and said in the pull request; changing
-  it is a change of sdk-core's `docs/conventions.md` with an ADR.
-
-## Never
-
-- Never hand-write a fixture, and never commit one without grepping it for key patterns
-  (conventions §10).
-- Never read or print `.envrc`, `.env`, or any variable ending in `_API_KEY`, `_TOKEN`
-  or `_SECRET`.
-- Never write a key, a token or another credential into a file or a commit.
-- Never put logic in `mcp.py` or `http.py`, and never add a route or a tool by hand: the
-  adapters register `tasks.__all__` (sdk-core ADR-0001).
-- Never rename or re-map an upstream concept to another source's (sdk-core ADR-0028).
-- Never return a documented personal identifier in a task's projection, echo one in
-  `meta.request`, or commit one in a fixture (sdk-core ADR-0017).
-- Never edit `docs/upstream/` by hand but `docs/upstream/OBSERVED.md`, the notes on what
-  upstream does but never documents, here the file layouts as observed:
-  `/refresh-upstream` fetches the rest, and the pull request shows its diff (conventions
-  §3).
-- Never add `src/xippios/__init__.py`, nor an `__init__.py` at a level between it and the
-  package (sdk-core ADR-0006).
-- Never push a tag by hand: a release's tag comes from `publish.yml` alone (conventions §12).
-
 ## Template updates
 
 This repository is generated from sdk-template, at the tag `.copier-answers.yml` records. A
 template release reaches it in a pull request of its own, with
-`uvx --from 'copier>=9.19' copier update --defaults --vcs-ref=<tag>` (conventions §15): the
-update renders the template's files again and never overwrites the files this package
-fills, `__init__.py`, `_client.py`, `errors.py`, `models.py`, `api/`, `parse/`, `tasks.py`,
-`tasks_write.py`, `params.py`, `enums.py`, `reference/`, `scripts/refresh_reference.py`,
-`scripts/refresh_upstream.py`, `tests/test_tasks.py`, `tests/test_live.py`,
-`tests/fixtures/`, `docs/upstream/`, `docs/adr.md`, `docs/adr.json`, `README.md`,
-`CHANGELOG.md` and `CLAUDE.md`. sdk-template's
+`uvx --from 'copier>=9.19' copier update --defaults --vcs-ref=<tag>` (conventions §15). The
+update never overwrites a file this package fills, those that `_skip_if_exists` lists in
+sdk-template's [`copier.yml`](https://github.com/xippios/sdk-template/blob/main/copier.yml),
+and sdk-template's
 [CHANGELOG](https://github.com/xippios/sdk-template/blob/main/CHANGELOG.md) says, per
 release, what to port into those by hand in the same pull request.
 
-## When something is unclear
-
-Prefer the smallest change that satisfies the documents the README lists, state the
-assumption in the pull request's description, and stop rather than guess at upstream
-semantics or the shape of the public API.
+The update writes every other file it renders again, since they are the template's,
+`.claude/rules/never.md` among them. This package keeps no text of its own in them, the
+docstring of `mcp.py` included: its own words go into a file it fills. A line it has to
+add to one, such as a dependency in `pyproject.toml`, the update carries into the new
+render, silently where the release leaves the lines around it alone and as a conflict
+where it changes them.
 
 ## USDA WAOB World Agricultural Supply and Demand Estimates specifics
 

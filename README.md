@@ -3,8 +3,8 @@
 Typed Python client, MCP server and FastAPI routes for
 [USDA WAOB World Agricultural Supply and Demand Estimates](https://www.usda.gov/oce/commodity/wasde), part of the
 [xippios SDK family](https://github.com/xippios). Names and semantics follow the
-upstream documentation; every response carries release metadata (source, endpoint,
-retrieved_at, published_at, vintage).
+upstream documentation; every response carries its metadata (source, endpoint,
+retrieved_at, request).
 
 ## Install
 
@@ -31,7 +31,7 @@ from xippios.usda.wasde import (
     list_releases,
 )
 
-releases = list_releases(since=date(2026, 1, 1))  # bound it: without since, 29 requests
+releases = list_releases(since=date(2026, 1, 1))  # bound it: without since, refused
 releases.data[0].id, releases.data[0].release_datetime  # "796142", 2026-11-10 12:00:00+00:00
 
 corn = get_data(2026, 10, commodity="CORN")  # page 12's U.S. corn, from the XML and the XLS
@@ -66,16 +66,17 @@ since the XML does not say which of its repeated unit rows the page shows.
 month's own records, read from its file, so every label and footnote is the month's.
 `get_data` and the three lists refuse a month before July 2010, the first whose WASDE has
 an XML file, before anything is sent: the TXT tables before it are
-https://github.com/xippios/sdk-usda-wasde/issues/31. Of the later XML files, those of
-2020-10, 2024-12 and 2025-05 read whole, as the October 2026 samples do, while July 2010's
-raises `ValidationError` at its root and those of 2011-07, 2013-08 and 2014-10 at pages 35
-to 37, each after its download (`docs/upstream/OBSERVED.md`, "Older and revised files";
-https://github.com/xippios/sdk-usda-wasde/issues/19). With xippios-usda-esmis 0.3.0, whose
-walk of ESMIS's list of releases ends early (`docs/upstream/OBSERVED.md`, "The order of the
-pages"), a month from 1995-02 to 2018-11 raises `NotFoundError` as one without a release,
-the same for `get_report_text`, until the package takes xippios-usda-esmis 0.4.0, which
-mends the walk (https://github.com/xippios/sdk-usda-esmis/pull/71). Each call downloads the
-month's file and keeps nothing. `get_report_text` answers the narrative as text, from the XLS's
+https://github.com/xippios/sdk-usda-wasde/issues/31. A later XML file of a layout that the
+reader does not know raises `ValidationError` after its download, naming the file; the
+months read and refused stand in `docs/upstream/OBSERVED.md`, "Older and revised files"
+(https://github.com/xippios/sdk-usda-wasde/issues/19). A task finds the month's release in
+ESMIS's list of releases through xippios-usda-esmis, from the newest page to the first page
+whose newest release is dated before the month, at most 24 pages, which reach back to about
+1982: a month further back is refused after them. A past month without a WASDE answers the
+empty list with a note, and a month after the latest release raises `NotFoundError` naming
+it. xippios-usda-esmis's client keeps ESMIS's answers for 300 seconds, so a second call of
+the month within that time reads only its files. Each call downloads the month's file and
+keeps nothing. `get_report_text` answers the narrative as text, from the XLS's
 sheet `WASDE Text`, or from the PDF's narrative pages for a release without an XLS or
 whose XLS has no such sheet; no figure is ever read from a PDF. `meta.vintage` of every
 task that reads a file is the ESMIS release id. Task functions are listed in the status
@@ -120,6 +121,53 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 Data comes from USDA WAOB World Agricultural Supply and Demand Estimates (https://www.usda.gov/oce/commodity/wasde), on whatever terms upstream
 states for it, if any; this package adds no rights to it. Documentation snapshot and its
 attribution: `docs/upstream/FETCHED.md`.
+
+## Workflows
+
+`ci.yml` runs ruff, its format check, mypy, pytest and pre-commit on Python 3.12, 3.13 and
+3.14, requires a changelog entry of every pull request but Dependabot's and refuses a
+fixture file over 256 KiB that a pull request adds or changes. It runs on every pull request and,
+called by `publish.yml`, once for a release, and its job `ci` is the check the
+organization's ruleset requires. It is handed no secret, and no variable switches it off.
+
+`publish.yml` is the release train (conventions §12): on a push to `main` whose
+`pyproject.toml` names a version that has no tag yet and has its section in `CHANGELOG.md`,
+it runs `ci.yml`, refuses a core pinned to git, tags the merge commit, builds the package
+and, once a reviewer of the environment `pypi` approves the run, publishes it to PyPI by
+trusted publishing. Every push to `main` and a dispatch start it, and a push that brings no
+release ends quietly. It is handed no secret: the step that tells a release is handed the
+job's token as `GH_TOKEN`, the tag goes with the job's token and PyPI trusts the workflow
+itself. Its job `tag` holds the one checkout of the repository that keeps its credentials,
+since it pushes the tag with the job's token; every other checkout sets
+`persist-credentials: false` (conventions §13). No variable switches it off.
+
+`live.yml` runs every `live` test against the upstream with `--tb=short --assert=plain`, so
+its public log holds neither a failing test's arguments nor the values an assertion compared.
+It runs every night at 02:26 UTC and on demand, never on a pull request.
+Its pytest step alone is handed `XIPPIOS_LIVE_TESTS`, and no secret.
+A variable `WORKFLOW_LIVE` of `off`, the repository's over the organization's, switches it off.
+
+`conventions.yml` calls the organization's review of a pull request against the documents
+listed under Documents below, the check `conventions / conventions`, when a pull request
+opens, is pushed to, reopens or is edited, and on a push to `main` or a dispatch the review
+of the range of commits, `range / range`. It hands the review the organization's
+secret of the model's key, by name. A variable `WORKFLOW_CONVENTIONS` of `off`, the
+repository's over the organization's, switches both off.
+
+`adr-index.yml` calls the organization's check of the ADR index, `adr-index / adr-index`,
+which runs `scripts/adr_index.py --check`, when a pull request opens, is pushed to or
+reopens. It hands over nothing, and the called workflow reads its switch itself: a variable
+`WORKFLOW_ADR_INDEX` of `off`, the repository's over the organization's, skips the check.
+
+`siblings.yml` runs `.github/scripts/check-siblings.sh`, which installs the wheel beside
+every sibling on PyPI under the same provider namespace that shares its core minor and
+beside the source packages it depends on, and proves that the namespace levels stay portions
+(sdk-core ADR-0006, sdk-core ADR-0021). It runs on every pull request and push to `main`, a
+check the ruleset does not require, in a workflow of its own, since `ci.yml` is core's file,
+which `publish.yml` calls for a release. It hands the script the job's read-only token as
+`GITHUB_TOKEN`, for the listing of the organization's repositories, since GitHub limits the
+calls of a runner without one. A variable `WORKFLOW_SIBLINGS` of `off`, the repository's
+over the organization's, switches it off.
 
 ## Documents
 

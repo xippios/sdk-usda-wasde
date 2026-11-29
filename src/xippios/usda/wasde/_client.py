@@ -1,9 +1,15 @@
 """The package's one configured ``AsyncClient`` and its error mapping (conventions §6).
 
-It sends nothing: every request this package makes goes through ``xippios-usda-esmis``'s
-tasks (sdk-core ADR-0021), paced by esmis's client. ``SOURCE`` names this package in
-every ``ResultMeta``, and ``ENV_VARS`` beside it the variables the package reads, which a
-host reads from the package contract: none, as the API is keyless.
+No task sends through it: every request a task makes goes through ``xippios-usda-esmis``'s
+tasks (sdk-core ADR-0021), whose client keeps ESMIS's pace and keeps its answers in core's
+response cache for 300 seconds. It stays for the scripts that fetch a release's file
+themselves, ``scripts/cut_sample.py``, which sends its one download through it by core's
+``send_once``, and ``scripts/probe_releases.py``: a script imports nothing private of its
+dependency, and core's recorder sends through the source's own client, so no script
+builds one (https://github.com/xippios/sdk-usda-wasde/issues/29). It reaches ESMIS at
+ESMIS's pace and keeps no cache, since ``send_once`` never reads one. ``SOURCE`` names this
+package in every ``ResultMeta``, and ``ENV_VARS`` beside it the variables the package
+reads, which a host reads from the package contract: none, as the API is keyless.
 """
 
 import httpx
@@ -13,7 +19,6 @@ from xippios.usda.wasde._version import __version__
 
 SOURCE = "usda-wasde"
 BASE_URL = "https://esmis.nal.usda.gov"
-API_KEY_ENV: str | None = None
 ENV_VARS: tuple[EnvVar, ...] = ()
 """The variables the package reads, for a host (conventions §7; sdk-core ADR-0026, amendment
 2026-11-18, point c): none, as the API is keyless. An ``EnvVar`` names a variable and reads
@@ -45,7 +50,6 @@ config = ClientConfig(
 client = AsyncClient(config)
 
 __all__ = [
-    "API_KEY_ENV",
     "BASE_URL",
     "ENV_VARS",
     "RATE_LIMIT",

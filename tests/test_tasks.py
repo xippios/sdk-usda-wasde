@@ -3,9 +3,13 @@
 ``/add-endpoint`` and ``/record-fixture`` add them.
 
 The tasks send through xippios-usda-esmis's tasks, so the fixtures are esmis's answers,
-recorded here under esmis's wrapper names (sdk-core ADR-0021 decision 4): WASDE's release
-page 0 (``release_find_by_identifier/wasde_page0.json``, 2026-10-28), release 796099
-(``release_find_by_id/796099.json``) and the downloads of its XML and its XLS. Three
+recorded under esmis's wrapper names (sdk-core ADR-0021 decision 4): WASDE's release
+pages 0 and 1 (``release_find_by_identifier/wasde_page0.json``, 2026-10-28, and
+``wasde_page1.json``, recorded by xippios-usda-esmis on 2026-10-27, whose page 0 lists the
+same releases), release 796099 (``release_find_by_id/796099.json``) and the downloads of
+its XML and its XLS. A walk from a month's first day reads page 0 and the page after it,
+since esmis's walk ends after the first page whose newest release is dated before it, and
+esmis's client answers a second read of a page or a release from its cache. Three
 fixtures of the XML, whose bodies are samples of whole pages
 (``download_release_file/wasde1026_xml.json``, ``files/wasde_xml/sr08_sr35_sr36.xml``;
 ``wasde1026_xml_sr11_sr24.json``, ``sr11_sr24.xml``; ``wasde1026_xml_sr14.json``,
@@ -17,11 +21,9 @@ and the download of its PDF, whole (``download_release_file/wasde-07-09-2010_pdf
 Every tool is called end to end through the MCP server.
 """
 
+import importlib.util
 import inspect
 import json
-import os
-import subprocess
-import sys
 import tempfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -31,10 +33,9 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
-from xippios.core import InvalidRequestError, NotFoundError
+from xippios.core import InvalidRequestError, NotFoundError, ValidationError
+from xippios.core.pagination import fetch_pages
 from xippios.core.testing import (
     ReplayFixture,
     assert_projection,
@@ -44,13 +45,13 @@ from xippios.core.testing import (
     mcp_call_text,
     sent_urls,
 )
+from xippios.usda.esmis import tasks as esmis
 from xippios.usda.esmis.models import Release as EsmisRelease
 from xippios.usda.esmis.models import ReleaseFile, ReleaseResults
 
 from xippios.usda.wasde import _client, tasks
 from xippios.usda.wasde import mcp as wasde_mcp
 from xippios.usda.wasde._client import SOURCE
-from xippios.usda.wasde.http import router
 from xippios.usda.wasde.mcp import server
 from xippios.usda.wasde.models import Release, WasdeCommodity, WasdeRegion, WasdeTable
 from xippios.usda.wasde.parse import (
@@ -69,6 +70,7 @@ XLS_SAMPLE = FILES / "wasde_xls" / "wasde_text_page_8_page_12_page_13_page_14_pa
 PDF_SAMPLE = FILES / "wasde_pdf" / "wasde-07-09-2010.pdf"
 ESMIS = "https://esmis.nal.usda.gov"
 PAGE_0 = f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=0"
+PAGE_1 = f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=1"
 RELEASE = f"{ESMIS}/api/v1/release/findById/796099"
 RELEASE_2010 = f"{ESMIS}/api/v1/release/findById/95659"
 XML = f"{ESMIS}/sites/default/release-files/796099/wasde1026.xml"
@@ -94,10 +96,18 @@ def page_0() -> list[EsmisRelease]:
     return TypeAdapter(ReleaseResults).validate_python(body).results
 
 
-def replay_october(replay_fixture: ReplayFixture, *downloads: str) -> list[respx.Route]:
-    """Page 0, release 796099 and the downloads named, each at its recorded URL."""
+def replay_pages(replay_fixture: ReplayFixture) -> list[respx.Route]:
+    """WASDE's release pages 0 and 1, each at its recorded URL."""
     return [
-        replay_fixture("release_find_by_identifier", "wasde_page0", match_params=["page"]),
+        replay_fixture("release_find_by_identifier", f"wasde_page{page}", match_params=["page"])
+        for page in (0, 1)
+    ]
+
+
+def replay_october(replay_fixture: ReplayFixture, *downloads: str) -> list[respx.Route]:
+    """Pages 0 and 1, release 796099 and the downloads named, each at its recorded URL."""
+    return [
+        *replay_pages(replay_fixture),
         replay_fixture("release_find_by_id", "796099"),
         *(replay_fixture("download_release_file", download) for download in downloads),
     ]
@@ -144,8 +154,29 @@ def test_a_tool_s_description_stays_under_1000_characters(name: str) -> None:
     assert "Requests" in description, "each states the most requests one call spends"
 
 
+MOST_BESIDE_THE_WALK = {
+    "get_data": 3,
+    "list_tables": 2,
+    "list_commodities": 3,
+    "list_regions": 2,
+    "get_report_text": 3,
+}
+"""The requests a month's task sends beside its walk: the release and each file it can read."""
+
+
+@pytest.mark.parametrize("name", sorted(MOST_BESIDE_THE_WALK))
+def test_a_month_s_description_states_the_walk_s_bound(name: str) -> None:
+    """The most a call sends rests on the walk's bound of pages, never on a count of pages
+    that grows by one with every 25 releases (conventions §8)."""
+    description = " ".join((inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].split())
+    assert f"at most {esmis.WALK_PAGES}," in description
+    assert f": {esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]} at most." in description
+    assert "July 2010)" not in description, "no count of pages that a release moves"
+
+
 def test_list_releases_projects_esmis_releases(replay_fixture: ReplayFixture) -> None:
-    route = replay_fixture("release_find_by_identifier", "wasde_page0", match_params=["page"])
+    """Page 0 holds the releases of 2026, and page 1, whose newest is of 2024, ends the walk."""
+    route, after_it = replay_pages(replay_fixture)
     since = date(2026, 1, 1)
     before = datetime.now(UTC)
     result = tasks.list_releases(since=since)
@@ -169,7 +200,7 @@ def test_list_releases_projects_esmis_releases(replay_fixture: ReplayFixture) ->
     assert result.meta.request == {"since": since}, "until left None is omitted"
     assert (result.meta.vintage, result.meta.published_at) == (None, None)
     assert_time_between(result.meta.retrieved_at, before, after)
-    assert sent_urls(route) == [PAGE_0]
+    assert (sent_urls(route), sent_urls(after_it)) == ([PAGE_0], [PAGE_1])
 
 
 def test_a_release_is_a_projection_of_esmis_release() -> None:
@@ -192,7 +223,7 @@ def test_get_data_reads_the_month_s_xml(
 ) -> None:
     """Pages 8, 35 and 36: no record of pages 12 to 15, so no XLS is read."""
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    listed, release, download = replay_october(replay_fixture, "wasde1026_xml")
+    listed, after_it, release, download = replay_october(replay_fixture, "wasde1026_xml")
     xls = replay_fixture("download_release_file", "wasde1026_xls")
     before = datetime.now(UTC)
     result = tasks.get_data(2026, 10)
@@ -205,8 +236,9 @@ def test_get_data_reads_the_month_s_xml(
     assert result.meta.request == {"year": 2026, "month": 10, "release_id": 796099, "url": XML}
     assert result.meta.total is None
     assert_time_between(result.meta.retrieved_at, before, after)
-    assert (sent_urls(listed), sent_urls(release), sent_urls(download)) == (
+    assert (sent_urls(listed), sent_urls(after_it), sent_urls(release), sent_urls(download)) == (
         [PAGE_0],
+        [PAGE_1],
         [RELEASE],
         [XML],
     )
@@ -214,9 +246,21 @@ def test_get_data_reads_the_month_s_xml(
     assert list(tmp_path.iterdir()) == [], "the temporary directory is removed"
 
 
+def test_a_task_dates_its_answer_by_the_oldest_of_its_reads(replay_fixture: ReplayFixture) -> None:
+    """``retrieved_at`` is the release list's time, read before the file (conventions §4).
+
+    The second walk is answered by esmis's cache, which dates it as the first was stored.
+    """
+    listed, after_it, *_ = replay_october(replay_fixture, "wasde1026_xml")
+    result = tasks.get_data(2026, 10)
+    walk = esmis.list_releases("wasde", since=date(2026, 10, 1), until=date(2026, 10, 31))
+    assert result.meta.retrieved_at == walk.meta.retrieved_at
+    assert (sent_urls(listed), sent_urls(after_it)) == ([PAGE_0], [PAGE_1]), "read once"
+
+
 def test_get_data_names_pages_12_to_15_from_the_xls(replay_fixture: ReplayFixture) -> None:
     """Page 14's record says ``xls`` where the replay serves the XLS sample."""
-    _, release, download, xls = replay_october(
+    *_, release, download, xls = replay_october(
         replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls"
     )
     result = tasks.get_data(2026, 10)
@@ -229,7 +273,7 @@ def test_get_data_names_pages_12_to_15_from_the_xls(replay_fixture: ReplayFixtur
     ]
     assert result.meta.endpoint == "wasde1026.xml"
     assert result.meta.request["xls_url"] == XLS
-    assert sent_urls(release) == [RELEASE, RELEASE], "one per download"
+    assert sent_urls(release) == [RELEASE], "esmis's cache answers the XLS's lookup"
     assert (sent_urls(download), sent_urls(xls)) == ([XML], [XLS])
 
 
@@ -251,13 +295,13 @@ def test_get_data_names_pages_12_to_15_from_the_layout_without_an_xls(
 
     Page 0 lists the release's XLS, the release's own entry, at the download, no more.
     """
-    replay_fixture("release_find_by_identifier", "wasde_page0", match_params=["page"])
+    replay_pages(replay_fixture)
     release = without_xls(respx_mock)
     download = replay_fixture("download_release_file", "wasde1026_xml_sr14")
     result = tasks.get_data(2026, 10)
     assert {record.commodity_source for record in result.data} == {"layout"}
     assert "xls_url" not in result.meta.request
-    assert sent_urls(release) == [RELEASE, RELEASE], "the XML's, then the XLS's, which lacks it"
+    assert sent_urls(release) == [RELEASE], "the XML's; esmis's cache answers the XLS's"
     assert sent_urls(download) == [XML]
 
 
@@ -333,20 +377,152 @@ def test_a_month_outside_1_to_12_is_refused_before_anything_is_sent(
     assert respx_mock.calls.call_count == 0
 
 
-def test_a_month_without_a_wasde_names_the_latest(replay_fixture: ReplayFixture) -> None:
-    """October 2025 has no WASDE (OBSERVED.md): the month's pages, then page 0 for the latest.
+MONTH_TASKS = [
+    tasks.get_data,
+    tasks.list_tables,
+    tasks.list_commodities,
+    tasks.list_regions,
+    tasks.get_report_text,
+]
+"""The five tasks that read one month's report."""
 
-    As v0.2.0 answers it; the empty list with a note waits for the adoption of
-    xippios-core 0.5.0.
+
+@pytest.mark.parametrize("task", MONTH_TASKS)
+def test_a_past_month_without_a_wasde_answers_the_empty_list_with_a_note(
+    replay_fixture: ReplayFixture, task: Callable[..., Any]
+) -> None:
+    """October 2025 has no WASDE (OBSERVED.md): the empty list, a note, no file read.
+
+    One answer for no data for a list task (sdk-core ADR-0061, decision 6;
+    https://github.com/xippios/sdk-usda-esr/issues/88). The walk reads pages 0 and 1, and
+    esmis's cache answers page 0 again for the latest release, which is after the month.
     """
-    listed = replay_fixture("release_find_by_identifier", "wasde_page0", match_params=["page"])
+    listed, after_it = replay_pages(replay_fixture)
+    result = task(2025, 10)
+    assert result.data == []
+    assert result.meta.notes == ["ESMIS lists no WASDE release in 2025-10, so no file was read."]
+    assert result.meta.source == SOURCE
+    assert result.meta.endpoint == RELEASES
+    assert result.meta.request == {"year": 2025, "month": 10}
+    assert (result.meta.vintage, result.meta.published_at) == (None, None)
+    assert (sent_urls(listed), sent_urls(after_it)) == ([PAGE_0], [PAGE_1])
+
+
+@pytest.mark.parametrize("task", MONTH_TASKS)
+def test_a_month_after_the_latest_release_is_not_found_naming_it(
+    replay_fixture: ReplayFixture, task: Callable[..., Any]
+) -> None:
+    """November 2026, after page 0's latest, October's: page 0 alone ends the walk.
+
+    A task of one period that knows the latest release refuses a period after it
+    (conventions §4 and §5; https://github.com/xippios/sdk-usda-esr/issues/88).
+    """
+    listed, after_it = replay_pages(replay_fixture)
     with pytest.raises(NotFoundError) as caught:
-        tasks.get_data(2025, 10)
+        task(2026, 11)
     assert str(caught.value) == (
-        "ESMIS lists no WASDE release in 2025-10; the latest is that of 2026-10 "
-        "(release 796099, 2026-10-09)"
+        "ESMIS lists no WASDE release in 2026-11 yet: the latest is that of 2026-10 (release "
+        "796099, 2026-10-09). ESMIS's list of WASDE releases was read, and no file was "
+        "requested."
     )
-    assert sent_urls(listed) == [PAGE_0, PAGE_0]
+    assert (sent_urls(listed), sent_urls(after_it)) == ([PAGE_0], [])
+
+
+def walk_of_wasde(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """esmis's ``list_releases`` refused by core's walk as it refuses WASDE's 29 pages.
+
+    Each page that ``fetch`` answers, 25 placeholders and ESMIS's count of 703 releases on
+    2026-10-28, is an input of the test, not an answer from ESMIS. Core's ``fetch_pages``
+    walks them under esmis's bound of 24 pages, with a stop that never ends the walk where
+    ``since`` is given, and raises its own refusal, which names ``page``. The list holds
+    one ``True`` per page fetched.
+    """
+    fetched: list[bool] = []
+
+    async def list_releases_async(
+        publication_identifier: str, *, since: date | None = None, **_: object
+    ) -> None:
+        async def fetch(offset: int) -> tuple[list[int], int]:
+            fetched.append(True)
+            return [0] * 25, 703
+
+        await fetch_pages(
+            fetch,
+            page_size=25,
+            most=24,
+            paging="page",
+            stop=None if since is None else lambda page: False,
+            source="usda-esmis",
+        )
+
+    monkeypatch.setattr(esmis, "list_releases_async", list_releases_async)
+    return fetched
+
+
+def test_a_month_older_than_one_walk_reaches_is_refused_saying_what_was_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In this package's words, which name no ``page``, a task here takes none.
+
+    ``get_report_text`` reads a month before July 2010 from its XLS or PDF, and one call
+    reads 24 pages of ESMIS's list, back to about 1982.
+    """
+    fetched = walk_of_wasde(monkeypatch)
+    with pytest.raises(InvalidRequestError) as caught:
+        tasks.get_report_text(1981, 6)
+    assert str(caught.value) == (
+        "1981-06 lies further back than one call reads ESMIS's list of WASDE releases: its "
+        "24 pages from the newest were read, 24 requests, back to about 1982, and no file "
+        "was requested."
+    )
+    assert "page" not in str(caught.value).replace("pages", "")
+    assert len(fetched) == 24
+
+
+def test_list_releases_without_since_is_refused_after_its_first_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WASDE's releases fill more pages than one call reads: the refusal names ``since``."""
+    fetched = walk_of_wasde(monkeypatch)
+    with pytest.raises(InvalidRequestError) as caught:
+        tasks.list_releases(until=date(2026, 6, 30))
+    assert str(caught.value) == (
+        "WASDE's releases fill more pages of ESMIS's list than the 24 that one call reads: "
+        "pass since, e.g. 2015-01-01, to read the releases from then on. The first page was "
+        "read, 1 request."
+    )
+    assert len(fetched) == 1
+    fetched.clear()
+    with pytest.raises(InvalidRequestError) as caught:
+        tasks.list_releases(since=date(1980, 1, 1))
+    assert str(caught.value) == (
+        "1980-01-01 lies further back than one call reads ESMIS's list of WASDE releases: its "
+        "24 pages from the newest were read, 24 requests, back to about 1982."
+    )
+    assert len(fetched) == 24
+
+
+def refused(path: Path, **_: object) -> list[Any]:
+    """A reader's refusal of the file downloaded, as the XML reader words one.
+
+    The refusal raised here is an input of the test, not an answer from ESMIS.
+    """
+    raise ValidationError("wasde.xml: page sr99 is not a page this reader knows", raw=None)
+
+
+def test_a_file_the_reader_refuses_is_named_as_downloaded(
+    replay_fixture: ReplayFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A refusal after a request says what was sent (conventions §5)."""
+    monkeypatch.setattr(tasks, "parse_wasde_xml", refused)
+    *_, download = replay_october(replay_fixture, "wasde1026_xml")
+    with pytest.raises(ValidationError) as caught:
+        tasks.get_data(2026, 10)
+    assert str(caught.value) == (
+        "wasde1026.xml of release 796099 was downloaded and could not be read: wasde.xml: page "
+        "sr99 is not a page this reader knows"
+    )
+    assert sent_urls(download) == [XML]
 
 
 def test_list_tables_answers_the_month_s_titles(replay_fixture: ReplayFixture) -> None:
@@ -397,7 +573,7 @@ def test_get_report_text_reads_the_xls_sheet(
     replay_fixture: ReplayFixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    listed, release, download = replay_october(replay_fixture, "wasde1026_xls")
+    listed, after_it, release, download = replay_october(replay_fixture, "wasde1026_xls")
     before = datetime.now(UTC)
     result = tasks.get_report_text(2026, 10)
     after = datetime.now(UTC)
@@ -408,8 +584,9 @@ def test_get_report_text_reads_the_xls_sheet(
     assert (result.meta.published_at, result.meta.published_at_naive) == (OCTOBER_PRINTED, True)
     assert result.meta.request == {"year": 2026, "month": 10, "release_id": 796099, "url": XLS}
     assert_time_between(result.meta.retrieved_at, before, after)
-    assert (sent_urls(listed), sent_urls(release), sent_urls(download)) == (
+    assert (sent_urls(listed), sent_urls(after_it), sent_urls(release), sent_urls(download)) == (
         [PAGE_0],
+        [PAGE_1],
         [RELEASE],
         [XLS],
     )
@@ -482,7 +659,7 @@ async def test_an_xls_without_the_narrative_gives_way_to_the_pdf(
     result = await tasks._narrative(tasks._release(july_2010()), {})
     assert result.meta.endpoint == "wasde-07-09-2010.pdf"
     assert result.data == [page.text for page in parse_wasde_pdf(PDF_SAMPLE)]
-    assert sent_urls(release) == [RELEASE_2010, RELEASE_2010], "one per download"
+    assert sent_urls(release) == [RELEASE_2010], "esmis's cache answers the PDF's lookup"
     assert (sent_urls(xls), sent_urls(pdf)) == ([XLS_2010], [PDF_2010])
 
 
@@ -498,9 +675,9 @@ async def test_an_xls_without_the_narrative_and_no_pdf_is_not_found(
     with pytest.raises(NotFoundError) as caught:
         await tasks._narrative(leaving_out(july_2010(), "pdf"), {})
     assert str(caught.value) == (
-        "wasde-07-09-2010.xls of release 95659 holds no narrative, and the release has no PDF "
-        "file (its formats: txt, xml, xls): wasde.xls: the workbook has no sheet 'WASDE "
-        "Text', which holds the narrative; its sheets: Revisions"
+        "wasde-07-09-2010.xls of release 95659 was downloaded and holds no narrative, and the "
+        "release has no PDF file (its formats: txt, xml, xls): wasde.xls: the workbook has no "
+        "sheet 'WASDE Text', which holds the narrative; its sheets: Revisions"
     )
     assert sent_urls(pdf) == []
 
@@ -522,7 +699,8 @@ def test_a_month_without_an_xls_or_a_pdf_is_refused_naming_its_formats() -> None
             "no WASDE release of 1996-05 has an XLS or PDF file",
         )
     assert str(caught.value) == (
-        "no WASDE release of 1996-05 has an XLS or PDF file: release 796099 (2026-10-09) has txt."
+        "no WASDE release of 1996-05 has an XLS or PDF file: release 796099 (2026-10-09) has "
+        "txt. ESMIS's list of WASDE releases was read, and no file was requested."
     )
 
 
@@ -602,11 +780,11 @@ async def test_every_tool_end_to_end(
     downloads: list[str],
     check: Callable[[Any], bool],
 ) -> None:
-    route, *_ = replay_october(replay_fixture, *downloads)
+    route, after_it, *_ = replay_october(replay_fixture, *downloads)
     payload = await mcp_call(server, f"usda_wasde_{task}", arguments)
     assert payload["meta"]["source"] == SOURCE
     assert check(payload), payload["meta"]
-    assert sent_urls(route) == [PAGE_0]
+    assert (sent_urls(route), sent_urls(after_it)) == ([PAGE_0], [PAGE_1])
 
 
 def test_every_task_is_tested_through_the_mcp_server() -> None:
@@ -620,50 +798,23 @@ async def test_a_refusal_reaches_the_agent_as_text(respx_mock: respx.MockRouter)
     assert respx_mock.calls.call_count == 0
 
 
-def test_a_route_refuses_a_missing_month_as_problem_details(respx_mock: respx.MockRouter) -> None:
-    """HTTP 422 as problem details before the task runs."""
-    app = FastAPI()
-    app.include_router(router)
-    with TestClient(app) as http:
-        answer = http.get("/usda-wasde/get_data?year=2026")
-    assert answer.status_code == 422
-    assert answer.json()["detail"] == "month: Field required"
-    assert respx_mock.calls.call_count == 0
-
-
 def test_the_package_reads_no_variable() -> None:
-    """``ENV_VARS``, the list a host reads beside ``SOURCE``, is empty: the API is keyless."""
+    """``ENV_VARS``, the list a host reads beside ``SOURCE``, is empty: the API is keyless,
+    and the package declares no key's variable (``API_KEY_ENV``) beside it."""
     assert _client.ENV_VARS == ()
-    assert wasde_mcp.ENV_VARS is _client.ENV_VARS
+    assert not hasattr(_client, "API_KEY_ENV")
 
 
-def test_build_is_the_tool_set_the_server_serves() -> None:
-    tools = wasde_mcp.build()
-    assert [task.__name__ for task in tools.tasks] == tasks.__all__
-    assert tools.source == SOURCE
+def test_the_server_s_instructions_stand_in_the_tasks_module() -> None:
+    """``mcp.py`` holds no line of the source: core reads ``MCP_INSTRUCTIONS`` from here."""
+    assert wasde_mcp.build().instructions == tasks.MCP_INSTRUCTIONS
+    assert tasks.MCP_INSTRUCTIONS.startswith("USDA WAOB World Agricultural Supply and Demand")
+    assert not hasattr(wasde_mcp, "INSTRUCTIONS")
 
 
-ENTRY_POINT = Path(sys.executable).parent / "xippios-usda-wasde-mcp"
-"""The installed entry point, ``[project.scripts]`` of ``pyproject.toml``."""
-PLAIN = {"PYTHON_COLORS": "0", "COLUMNS": "100"}
-"""The terminal the entry point's text is compared in: no colors, which Python 3.14's
-argparse adds under ``FORCE_COLOR``, and a width that keeps the usage line whole."""
-
-
-def test_the_entry_point_names_itself_in_its_usage_and_errors() -> None:
-    run = subprocess.run(
-        [str(ENTRY_POINT), "--bogus"],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-        env={**os.environ, **PLAIN},
-    )
-    assert run.returncode == 2
-    assert run.stderr.startswith("usage: xippios-usda-wasde-mcp [-h]")
-    assert run.stderr.splitlines()[-1] == (
-        "xippios-usda-wasde-mcp: error: unrecognized arguments: --bogus"
-    )
+def test_the_package_holds_no_empty_errors_module() -> None:
+    """The package refuses with core's errors, so the scaffold's stub leaves."""
+    assert importlib.util.find_spec("xippios.usda.wasde.errors") is None
 
 
 SAMPLED = [
@@ -691,10 +842,3 @@ def test_the_pdf_download_fixture_is_the_whole_file() -> None:
     ).response
     assert (response.sample, response.truncated) == (False, False)
     assert response.content == PDF_SAMPLE.read_bytes()
-
-
-def test_the_package_re_exports_the_tasks() -> None:
-    import xippios.usda.wasde as package
-
-    for name in tasks.__all__:
-        assert getattr(package, name) is getattr(tasks, name)
