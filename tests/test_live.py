@@ -160,7 +160,7 @@ def test_parse_wasde_xml_live(latest: Latest) -> None:
     """The current file still reads: every record its fields, the reliability statistics."""
     records = parse_wasde_xml(latest.xml)
     assert {record.report_month for record in records} == {records[0].report_month}
-    assert {record.report_number for record in records} == {records[0].report_number}
+    assert {record.page_title_number for record in records} == {records[0].page_title_number}
     for field in ("commodity", "region", "market_year", "forecast_month", "attribute", "unit"):
         assert any(getattr(record, field) is not None for record in records), field
     assert {record.statistic for record in records} - {None} == STATISTICS
