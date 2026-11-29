@@ -143,9 +143,9 @@ where it changes them.
   the fixed table). `get_data` downloads the XLS where its `table` and `region` keep a
   record of those pages, `list_commodities` always, and `list_tables` and `list_regions`
   never. An XLS that cannot be read leaves the layout's commodity, and `meta.request` names
-  `xls_url` only where a record reads the XLS. An offline test holds `LAYOUT` against the
-  XLS sample, and the live suite against the latest XLS each night (sdk-core ADR-0061,
-  decision 12).
+  `xls_url` only where a record reads the XLS. Offline tests hold `LAYOUT` against the block
+  titles that `docs/upstream/OBSERVED.md` lists and against the XLS sample, and the live
+  suite against the latest XLS each night (conventions §10; sdk-core ADR-0061, decision 12).
 - **Units.** `unit` carries only what the file states for the row or the page
   (https://github.com/xippios/sdk-usda-wasde/pull/3). On the reliability pages `average`,
   `smallest` and `largest` take the nearest `commodity_label` attribute of their table at

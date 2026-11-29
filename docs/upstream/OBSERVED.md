@@ -337,15 +337,37 @@ out as the page prints it, which differs from sheet to sheet:
   `Page 8`);
 - on `Page 12` to `Page 15`, a block title in column 0 of each block's header row, the
   row whose other cells hold the market years (`FEED GRAINS` in row 8 and `CORN` in row
-  29 of `Page 12`; `TOTAL RICE`, `LONG-GRAIN RICE`, `MEDIUM & SHORT-GRAIN RICE` on
-  `Page 14`; `SOYBEANS`, `SOYBEAN OIL`, `SOYBEAN MEAL` on `Page 15`), one per matrix of
-  the XML's page, in the same order; `Page 11`, `Page 16` and `Page 17` leave column 0
-  of their header row empty;
+  29 of `Page 12`), one per matrix of the XML's page, in the same order (Block titles of
+  pages 12 to 15, below); `Page 11`, `Page 16` and `Page 17` leave column 0 of their
+  header row empty;
 - the footnotes in the last row, in column 0.
 
 Observed: 2026-10-28, in `wasde1026.xls`, read with xlrd; sample
 `tests/fixtures/files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls`, its sheet `Page 8`, and on
 2026-11-27 its sheets `Page 12` to `Page 15`, the block titles.
+
+### Block titles of pages 12 to 15
+
+The block titles that the sheets `Page 12` to `Page 15` print, in sheet order, beside the
+title that the XML's page of the same number prints; the Nth title stands over the table
+of the page's Nth matrix, and the XML holds none of them (Layout text and the commodity
+headings, above):
+
+| Sheet | The XML page's title | Block titles |
+| --- | --- | --- |
+| `Page 12` | U.S. Feed Grain and Corn Supply and Use  1/ | `FEED GRAINS`, `CORN` |
+| `Page 13` | U.S. Sorghum, Barley, and Oats Supply and Use  1/ | `SORGHUM`, `BARLEY`, `OATS` |
+| `Page 14` | U.S. Rice Supply and Use  1/ | `TOTAL RICE`, `LONG-GRAIN RICE`, `MEDIUM & SHORT-GRAIN RICE` |
+| `Page 15` | U.S. Soybeans and Products Supply and Use (Domestic Measure)  1/ | `SOYBEANS`, `SOYBEAN OIL`, `SOYBEAN MEAL` |
+
+The same eleven titles stand in July 2010's workbook, in other columns (Block titles in
+older workbooks, below).
+
+Observed: 2026-11-27, in `wasde1026.xls`, read with xlrd, and `wasde1026.xml`; samples
+`tests/fixtures/files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls`,
+its sheets `Page 12` to `Page 15`, `tests/fixtures/files/wasde_xml/sr12_sr37.xml`,
+`tests/fixtures/files/wasde_xml/sr13_sr34.xml`, `tests/fixtures/files/wasde_xml/sr14.xml`
+and `tests/fixtures/files/wasde_xml/sr15.xml`.
 
 ### Columns with numbers
 

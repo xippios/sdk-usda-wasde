@@ -47,12 +47,13 @@ tests/
                    PDF downloads under the task that sends them, download_release_file/
   fixtures/files/  wasde_xml/, wasde_xls/ and wasde_pdf/, the samples of each file kind
   test_parse.py    the XML reader on the samples: the record, its readings, where a
-                   commodity and a region come from, and the fixed table against the XLS
+                   commodity and a region come from, and the fixed table against the block
+                   titles OBSERVED.md lists and against the XLS sample
   test_parse_xls.py, test_parse_pdf.py  the narrative readers on the XLS and PDF samples,
                    and their refusals on workbooks and PDFs written in the test
   test_cut_sample.py  cut_sample.py's download and its fixture, offline
-  test_probe_releases.py  probe_releases.py's count of requests and its reading of kept
-                   files, offline
+  test_probe_releases.py  probe_releases.py's count of requests, its download and its
+                   reading of kept files, offline
   test_refresh_upstream.py  the snapshot's declaration and its hooks, offline
   test_observed.py docs/upstream/OBSERVED.md as committed: the release files it was written
                    from and what each note names as observed in

@@ -147,8 +147,9 @@ Keyed by the page's title as read (``label``), each the commodities of the page'
 in their order, as the XLS's block titles print them; the count of each, two, three,
 three and three, is the guard: a page of one of these titles with another count of tables
 is refused. The maintainer decided this source on 2026-11-23 and again on 2026-11-27, for
-the record where the release's XLS cannot be read; the offline test holds it against the
-XLS sample and the live suite against the latest XLS (sdk-core ADR-0061, decision 12)."""
+the record where the release's XLS cannot be read; the offline tests hold it against the
+block titles that ``docs/upstream/OBSERVED.md`` lists and against the XLS sample, and the
+live suite against the latest XLS (sdk-core ADR-0061, decision 12)."""
 
 _DIMENSIONS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("commodity_header", re.compile(r"commodity_header\d+")),
