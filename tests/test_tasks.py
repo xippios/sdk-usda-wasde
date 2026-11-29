@@ -395,9 +395,9 @@ WORLD_COTTON = "World Cotton Supply and Use"
 each value"). No sample holds those pages."""
 
 WHOLE_MONTHS = {
-    "2020-10": (588, 508_255),
-    "2024-12": (588, 507_160),
-    "2025-05": (588, 503_522),
+    "2020-10": (588, 525_895),
+    "2024-12": (588, 524_800),
+    "2025-05": (588, 521_162),
 }
 """``World Cotton Supply and Use`` in each file that ``docs/upstream/OBSERVED.md`` records as
 read whole ("Older and revised files"), by its records and their bytes as ``compact_bytes``
@@ -465,7 +465,7 @@ def test_get_data_s_cap_holds_the_longest_title_of_october_2026() -> None:
 @pytest.mark.parametrize("month", sorted(WHOLE_MONTHS))
 def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> None:
     """The bytes: the measure the cap is set from, ``World Cotton Supply and Use`` in the three
-    months read whole, at most 508,255 bytes, which 655,360 bytes hold with its ``meta`` and
+    months read whole, at most 525,895 bytes, which 655,360 bytes hold with its ``meta`` and
     more than a fifth to spare (sdk-core ADR-0038, decision 4)."""
     cap = tasks.MCP_CAPS["get_data"]
     records, size = WHOLE_MONTHS[month]
@@ -477,7 +477,7 @@ def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> 
 def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
     """The samples' measure, beside the whole months': every table of the nine samples of
     October 2026, pages 8, 9, 11 to 17, 24, 31, 32 and 34 to 37, by its records and their
-    bytes. The largest by bytes is page 35's, 252 records of 325,339 bytes, as in the whole
+    bytes. The largest by bytes is page 35's, 252 records of 333,403 bytes, as in the whole
     months, and the longest ``U.S. Meats Supply and Use``, 280 records; each comes whole."""
     cap = tasks.MCP_CAPS["get_data"]
     tables = sample_tables()
@@ -485,7 +485,7 @@ def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
     largest = max(sizes, key=lambda table: sizes[table][1])
     longest = max(sizes, key=lambda table: sizes[table][0])
     assert (len(tables), sum(count for count, _ in sizes.values())) == (20, 2649)
-    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 325_339)), "as the docstring says"
+    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 333_403)), "as the docstring says"
     assert (longest, sizes[longest][0]) == ("U.S. Meats Supply and Use", 280)
     for table, records in tables.items():
         assert "note" not in json.loads(cap_result(records, cap)), f"{table} comes whole"

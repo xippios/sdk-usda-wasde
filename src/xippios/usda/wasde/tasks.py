@@ -104,9 +104,9 @@ BULK_TASKS: frozenset[str] = frozenset()
 # (ADR-0038, decision 4), by the maintainer's decision on the review of the cap: measured on
 # the three files that docs/upstream/OBSERVED.md records as read whole, 2020-10, 2024-12 and
 # 2025-05, the largest and the longest of their 34 tables is World Cotton Supply and Use,
-# pages 26 and 27 under one title, 588 records of at most 508,255 bytes, so 640 rows, room
+# pages 26 and 27 under one title, 588 records of at most 525,895 bytes, so 640 rows, room
 # for one more region of 28 records, and 655,360 bytes, ten times the default and more than
-# a quarter above that, hold it; the nine samples' largest, page 35's, is 325,339 bytes
+# a fifth above that, hold it; the nine samples' largest, page 35's, is 333,403 bytes
 # (tests/test_tasks.py). An answer may pass 500,000 bytes. It is unpaged: a continuation
 # would run the task again and download the month's file again (sdk-core ADR-0061,
 # decision 9). Its note names the filters and the tools that list them (ADR-0038, decisions
@@ -379,8 +379,8 @@ async def get_data_async(
     """Every value of a month's WASDE tables, one record each, complete in itself.
 
     Read from the release's XML, pages 8 to 37: 6543 values for October 2026. A record
-    holds the report's number and month, the table, commodity, region, market year with
-    its status, forecast month, row label, class, statistic, unit, the value as printed
+    holds the page's title with the report's number, the month, table, commodity, region,
+    market year, forecast month, row label, class, statistic, unit, the value as printed
     with its number, its footnotes, each label beside its ``_label``. On pages 12 to 15
     the commodity is the block title of the release's XLS, else the report's layout
     (``commodity_source``). After the fetch, the filters keep the records whose

@@ -5,9 +5,10 @@ package shapes itself, ``WasdeRecord``: one value per record; a field under upst
 name holds upstream's text as printed; a reading of that text stands beside it under a
 fixed suffix, ``<stem>_number`` for a number and ``<stem>_label`` for a label; and where
 the file names no value that the record needs, as the XML names no commodity on pages 12
-to 15, the record reads it from the table's title or from the same release's XLS, and
-``commodity_source`` says which (ADR-0060, decision 7; ADR-0020, decision 2, as amended on
-2026-11-24). No record names a page or a matrix of the file.
+to 15 and no region on the U.S. pages, the record reads it from the table's title or from
+the same release's XLS, and ``commodity_source`` and ``region_source`` say which (ADR-0060,
+decision 7; ADR-0020, decision 2, as amended on 2026-11-24). No record names a page's
+element or a matrix of the file (``sr12``, ``matrix2``).
 
 ``Release`` is ESMIS's release of WASDE, projected from ``xippios-usda-esmis``'s model
 (sdk-core ADR-0021). ``WasdeRecord`` is one value of a release's tables, read from its
@@ -29,6 +30,7 @@ from xippios.usda.esmis.models import ReleaseFile
 __all__ = [
     "CommoditySource",
     "FootnoteOn",
+    "RegionSource",
     "Release",
     "WasdeCommodity",
     "WasdeFootnote",
@@ -43,6 +45,10 @@ CommoditySource = Literal["title", "xls", "layout"]
 """Where a record's ``commodity`` was read where its value's path in the XML states none:
 the table's title, the block title of the same release's XLS, or the fixed table of the
 report's layout (``parse.wasde_xml.LAYOUT``)."""
+
+RegionSource = Literal["title"]
+"""Where a record's ``region`` was read where its value's path in the XML states none: the
+table's title, which starts with it (``"U.S. Wheat Supply and Use  1/"``)."""
 
 FootnoteOn = Literal[
     "table",
@@ -120,8 +126,10 @@ class WasdeRecord(UpstreamModel):
     ``None`` beside a text ``None``. ``docs/upstream/OBSERVED.md`` describes the file.
 
     Attributes:
-        report_number: The report's number, read from the page's ``page_title``
-            (``" WASDE - 676 - 12"`` gives ``676``).
+        page_title: The page's ``page_title`` as printed, the report's number and the
+            page's, e.g. ``" WASDE - 676 - 12"``.
+        page_title_number: The report's number, the first number ``page_title`` prints:
+            ``676`` for ``" WASDE - 676 - 12"``.
         report_month: The page's ``Report_Month`` as printed, e.g. ``"October 2026"``.
         table: The title of the value's table as printed, e.g. ``"U.S. Feed Grain and
             Corn Supply and Use  1/"``: the page's ``sub_report_title``, or on a page of
@@ -143,15 +151,20 @@ class WasdeRecord(UpstreamModel):
             (``"        Argentina"``, ``"World  3/"``), else ``commodity_headerN``, which
             heads the matrix with its region on pages 8 to 10 (``"World"``, ``"United
             States"``, ``"Foreign  3/"``), else the region that starts the table's title
-            (``"U.S."``, ``"Mexico"``); ``None`` where none is printed.
+            (``"U.S."``, ``"Mexico"``), as ``region_source`` says; ``None`` where none is
+            printed.
         region_label: ``region`` as read, e.g. ``"Argentina"``, ``"World"``.
+        region_source: ``None`` where the value's path states the region, or no region is
+            read; ``"title"`` where the table's title starts with it (``"U.S."`` from
+            ``"U.S. Wheat Supply and Use  1/"``, ``"Mexico"`` from ``"Mexico Sugar Supply
+            and Use and High Fructose Corn Syrup Consumption 1/"``).
         market_year: The year as printed: ``market_yearN`` or ``mN_market_yearN``
             (``"2026/27 Proj."``, ``"2025/26 (Est.) "``, ``"2026"``), else
             ``region_headerN``, which heads the matrix with its year on the world pages
             18 to 30 (``"2025/26 Est."``); ``None`` on the reliability pages.
-        market_year_label: The year as read, its status left out, e.g. ``"2025/26"``.
-        market_year_status: ``"Est."`` or ``"Proj."`` where the year is printed with that
-            status, with or without parentheses; ``None`` for a year printed without one.
+        market_year_label: The year as read, its status, ``Est.`` or ``Proj.``, left out
+            with its parentheses, e.g. ``"2025/26"`` for ``"2025/26 (Est.) "``; the status
+            stands in ``market_year`` as printed.
         forecast_month: ``forecast_monthN``, ``mN_forecast_monthN`` or
             ``wb_forecast_month_desc`` as printed, e.g. ``"Oct"``, ``"September"``,
             ``"IV*"``, ``"Oct Proj."``, or ``""`` where the page leaves the month empty.
@@ -179,7 +192,8 @@ class WasdeRecord(UpstreamModel):
             without a mark, then each mark its texts carry, with the footnote's text.
     """
 
-    report_number: int
+    page_title: str
+    page_title_number: int
     report_month: str
     table: str
     table_label: str
@@ -188,9 +202,9 @@ class WasdeRecord(UpstreamModel):
     commodity_source: CommoditySource | None
     region: str | None
     region_label: str | None
+    region_source: RegionSource | None
     market_year: str | None
     market_year_label: str | None
-    market_year_status: Literal["Est.", "Proj."] | None
     forecast_month: str | None
     attribute: str | None
     attribute_label: str | None

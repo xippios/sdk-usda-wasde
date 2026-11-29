@@ -116,8 +116,11 @@ where it changes them.
   `value_number` beside it, `None` where the text holds no number
   (https://github.com/xippios/sdk-usda-wasde/issues/22). A table's footer is read into the
   record's `footnotes`: the table's note, then a `WasdeFootnote` for each mark that the
-  record's texts carry. No record names a page or a matrix of the file: `table` is the
-  table's title and `report_number` the report's number in `page_title`. A page's titles,
+  record's texts carry. No record names a page's element or a matrix of the file (`sr12`,
+  `matrix2`): `table` is the table's title, `page_title` the page's as printed and
+  `page_title_number` beside it the report's number that it prints first, and
+  `market_year_label` the year with its status, `Est.` or `Proj.`, left out, which
+  `market_year` keeps (conventions §3). A page's titles,
   subtitles and footers go to its report items in document order, one to all, N to N
   (pages 9, 11, 16, 31, 33, 37 checked). October 2026 prints 6543 values: 6513 numbers,
   six with the asterisks that page 17 explains, and 24 footnote marks on pages 26 and 27 in
@@ -128,8 +131,8 @@ where it changes them.
   refused (https://github.com/xippios/sdk-usda-wasde/issues/19).
 - **A commodity or a region that the path does not state** (ADR-0060, decision 7, its one
   exception). The region that starts the table's title, `U.S.`, `Mexico` or `World`, is
-  the record's region, and the commodity that the title names its commodity,
-  `commodity_source` `"title"`. On pages 12 to 15, whose titles name several commodities,
+  the record's region, `region_source` `"title"`, and the commodity that the title names
+  its commodity, `commodity_source` `"title"`. On pages 12 to 15, whose titles name several commodities,
   the Nth table's commodity is the Nth block title that the same release's XLS prints on
   sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the oldest workbooks print
   it in columns 1 to 4), `"xls"`, where the sheet prints as many as the page has tables;
@@ -169,8 +172,8 @@ where it changes them.
   table of a month whole, so one answer may pass 500,000 bytes. The measure is of the three
   files that `docs/upstream/OBSERVED.md` records as read whole, 2020-10, 2024-12 and
   2025-05: of their 34 tables the largest and the longest is `World Cotton Supply and Use`,
-  whose title heads pages 26 and 27, 588 records of at most 508,255 bytes, with room for
-  one more region of 28 records; the nine samples' largest, page 35's, is 325,339 bytes.
+  whose title heads pages 26 and 27, 588 records of at most 525,895 bytes, with room for
+  one more region of 28 records; the nine samples' largest, page 35's, is 333,403 bytes.
   The files are not committed, so `tests/test_tasks.py` holds the rows against
   `OBSERVED.md`'s count of the pages' values and the bytes as measured. It is unpaged,
   since a continuation would run the task again and download the month's file again
