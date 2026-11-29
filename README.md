@@ -6,6 +6,42 @@ Typed Python client, MCP server and FastAPI routes for
 upstream documentation; every response carries its metadata (source, endpoint,
 retrieved_at, request).
 
+## Scope
+
+Of WASDE the package reads what ESMIS catalogs (`docs/upstream/`): the list of WASDE's
+releases with their files, and of a month's release its XML, its XLS and its PDF. The XML's
+tables, printed pages 8 to 37, are read as one record per value, from July 2010, the first
+month whose WASDE has an XML file. On pages 12 to 15, whose XML names no table's commodity,
+the record reads the block titles of the same release's XLS, and where the XLS cannot be
+read a fixed table of the report's layout. The narrative is read from the XLS's sheet
+`WASDE Text`, and from the PDF's narrative pages, text only, where the release has no XLS
+or its XLS holds none. A documented choice that a caller cannot make yet stands here with
+its public issue (sdk-core ADR-0060, decision 8):
+
+- The TXT tables of the releases before July 2010: `get_data` and the three lists refuse an
+  earlier month before anything is sent
+  (https://github.com/xippios/sdk-usda-wasde/issues/31).
+- The XLS's page sheets, which print the unit of each row of the U.S. pages, where the XML
+  states none, so `unit` stays `None` there
+  (https://github.com/xippios/sdk-usda-wasde/issues/17).
+- A release or a file of a month that the caller names: a task reads the month's latest
+  release that carries the file kind, and of its files the first of that kind that ESMIS
+  lists, so in August 2013 it reads the superseded original's XML,
+  `ORIGwasde-08-12-2013.xml`, and never the revision's
+  (https://github.com/xippios/sdk-usda-wasde/issues/16,
+  https://github.com/xippios/sdk-usda-wasde/issues/20).
+- WAOB's archive of report data on www.usda.gov, monthly CSV files and two ZIP files of the
+  months from April 2010 to December 2020
+  (https://github.com/xippios/sdk-usda-wasde/issues/30).
+- The release dates that WAOB's WASDE page prints for this year and the next
+  (https://github.com/xippios/sdk-usda-wasde/issues/34).
+
+What the package adds is filters after the fetch, since ESMIS serves a month's file whole:
+`get_data`'s `commodity`, `region` and `table`, each compared by equality with a record's
+`_label`, and `search` on the three lists, which answer the distinct labels of the month's
+own records. It packages no list, builds no name or grouping of its own and picks no latest
+release for the caller: `list_releases` answers WASDE's releases newest first.
+
 ## Install
 
 ```bash
