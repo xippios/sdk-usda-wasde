@@ -1,9 +1,12 @@
-"""``scripts/probe_releases.py`` offline: its count of requests and its reading of kept files.
+"""``scripts/probe_releases.py`` offline: its count of requests, its download and its reading.
 
 The script reads older and revised WASDE files once
-(https://github.com/xippios/sdk-usda-wasde/issues/18); these tests send nothing.
+(https://github.com/xippios/sdk-usda-wasde/issues/18); these tests send nothing upstream:
+the download replays release 796099's recorded entry and the recorded download of its XML.
 """
 
+import ast
+import hashlib
 import importlib.util
 import shutil
 import sys
@@ -12,10 +15,17 @@ from types import ModuleType
 
 import pytest
 import respx
+from xippios.core import sync
+from xippios.core.testing import ReplayFixture, sent_urls
+
+from xippios.usda.wasde import _client
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "probe_releases.py"
 SAMPLE = ROOT / "tests" / "fixtures" / "files" / "wasde_xml" / "sr14.xml"
+BODY = ROOT / "tests" / "fixtures" / "files" / "wasde_xml" / "sr08_sr35_sr36.xml"
+RELEASE = "https://esmis.nal.usda.gov/api/v1/release/findById/796099"
+URL = "https://esmis.nal.usda.gov/sites/default/release-files/796099/wasde1026.xml"
 
 
 def load_script() -> ModuleType:
@@ -33,6 +43,46 @@ def test_a_run_sends_sixteen_requests() -> None:
     probe = load_script()
     assert len(probe.PROBES) == 8
     assert probe.REQUESTS == 16
+
+
+def test_a_file_is_fetched_through_esmis_s_download_task(
+    replay_fixture: ReplayFixture, tmp_path: Path
+) -> None:
+    """xippios-usda-esmis's ``download_release_file`` reads the release and sends the file
+    through esmis's client, never this package's (conventions §2; sdk-core ADR-0021).
+
+    The probe of release 796099 built here is an input of the test, the recorded download's
+    body the sample ``sr08_sr35_sr36.xml``.
+    """
+    probe = load_script()
+    release = replay_fixture("release_find_by_id", "796099")
+    download = replay_fixture("download_release_file", "wasde1026_xml")
+    item = probe.Probe(796099, "2026-10", "xml", "wasde1026.xml", "the October 2026 XML")
+    line = sync(probe._fetch)(item, tmp_path)
+    content = (tmp_path / probe._file(item)).read_bytes()
+    assert content == BODY.read_bytes()
+    assert line.split("\t")[:5] == [
+        "796099",
+        "wasde1026.xml",
+        URL,
+        str(len(content)),
+        hashlib.sha256(content).hexdigest(),
+    ]
+    assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [URL])
+    assert download.calls.last.request.headers["user-agent"] != _client.config.user_agent
+
+
+def test_the_probe_imports_no_client() -> None:
+    """The tasks of xippios-usda-esmis, never its ``_client`` or ``api``, nor this
+    package's ``_client``: the probe sends nothing of its own."""
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    imported = {
+        node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module
+    }
+    assert {name for name in imported if name.startswith("xippios.usda.esmis")} == {
+        "xippios.usda.esmis"
+    }
+    assert "xippios.usda.wasde._client" not in imported
 
 
 def test_kept_files_are_read_again_without_a_request(

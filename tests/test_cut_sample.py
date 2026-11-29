@@ -106,17 +106,34 @@ def test_a_fixture_over_the_cap_is_refused_and_nothing_written(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_the_download_reads_the_release_and_sends_its_file_once(
-    replay_fixture: ReplayFixture,
-) -> None:
-    """esmis's ``get_release`` finds the file, and core's ``send_once`` sends its GET once
-    through this package's client (https://github.com/xippios/sdk-usda-wasde/issues/29)."""
+def test_a_cut_downloads_through_esmis_s_download_task(replay_fixture: ReplayFixture) -> None:
+    """A run that records no fixture reads the release and its file by xippios-usda-esmis's
+    ``download_release_file``, through esmis's client, never this package's (conventions
+    §2; sdk-core ADR-0021), and keeps no exchange."""
     release = replay_fixture("release_find_by_id", "796099")
     download = replay_fixture("download_release_file", "wasde1026_xml")
-    url, response, _ = sync(script.fetch)(796099, "xml")
-    assert url == URL
-    assert response.content == SAMPLE.read_bytes(), "the recorded body, here the sample"
-    assert response.request.headers["user-agent"] == _client.config.user_agent
+    fetched = sync(script.fetch)(796099, "xml", record=False)
+    assert fetched.url == URL
+    assert fetched.content == SAMPLE.read_bytes(), "the recorded body, here the sample"
+    assert fetched.response is None
+    assert fetched.fetched.microsecond == 0
+    assert download.calls.last.request.headers["user-agent"] != _client.config.user_agent
+    assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [URL])
+
+
+def test_a_recording_reads_the_release_and_sends_its_file_once(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A run that records the fixture: esmis's ``get_release`` finds the file, and core's
+    ``send_once`` sends its GET once through this package's client, whose exchange the
+    fixture records (https://github.com/xippios/sdk-usda-wasde/issues/29)."""
+    release = replay_fixture("release_find_by_id", "796099")
+    download = replay_fixture("download_release_file", "wasde1026_xml")
+    fetched = sync(script.fetch)(796099, "xml", record=True)
+    assert fetched.url == URL
+    assert fetched.response is not None
+    assert fetched.content == fetched.response.content == SAMPLE.read_bytes()
+    assert fetched.response.request.headers["user-agent"] == _client.config.user_agent
     assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [URL])
 
 
