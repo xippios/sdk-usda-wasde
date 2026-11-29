@@ -19,15 +19,18 @@ What every task follows:
   release by ESMIS's printed date of ``release_datetime`` that carries the file read; every
   other argument is keyword-only. A month from 1 to 12 is checked before anything is sent.
 - ``get_data``, ``list_tables``, ``list_commodities`` and ``list_regions`` read the release's
-  XML (``parse.wasde_xml``), and ``get_data`` and ``list_commodities`` its XLS too where a
-  record they answer is of pages 12 to 15, for the block titles that name those tables'
-  commodities (``parse.wasde_xls.read_block_titles``). They refuse a month before July
-  2010, the first with an XML file, before anything is sent (the maintainer's decision of
-  2026-11-27).
+  XML (``parse.wasde_xml``) and refuse a month before July 2010, the first with an XML
+  file, before anything is sent (the maintainer's decision of 2026-11-27). Where the
+  release has an XLS, ``list_commodities`` reads it too wherever the month's records hold
+  one of pages 12 to 15, and ``get_data`` wherever its ``table`` and ``region`` keep one,
+  whatever its ``commodity`` then keeps, for the block titles that name those tables'
+  commodities (``parse.wasde_xls.read_block_titles``); ``list_tables`` and
+  ``list_regions`` never read it.
 - ``get_report_text`` reads the release's XLS, sheet ``WASDE Text``, or its PDF's narrative
-  pages where the release has no XLS or its XLS holds no narrative, text only (sdk-core
-  ADR-0020 decision 4). It refuses no month before July 2010: an older month's narrative is
-  read as far back as ESMIS's list of releases is walked.
+  pages, text only, where the release has no XLS, or its XLS has no such sheet or no text
+  in it while the release has a PDF (sdk-core ADR-0020 decision 4). It refuses no month
+  before July 2010: an older month's narrative is read as far back as ESMIS's list of
+  releases is walked.
 - ESMIS serves a month's file whole and filters nothing in it, so the package filters after
   the fetch (conventions §2; sdk-core ADR-0061, decision 2): ``get_data``'s ``commodity``,
   ``region`` and ``table`` keep the records whose ``_label`` equals them, and the lists'

@@ -92,8 +92,9 @@ where it changes them.
   catalogued, so such a month answers its revision. Release 95621 (2013-08) lists the
   original's XML, `ORIGwasde-08-12-2013.xml`, before the revision's,
   `wasde-08-12-2013.xml`, and esmis's `download_release_file`, given a format alone, takes
-  the first file of that format, so `get_data(2013, 8)` reads the original
-  (https://github.com/xippios/sdk-usda-wasde/issues/20 asks for the revision); 2013-07
+  the first file of that format, so `get_data(2013, 8)` takes the original, which the
+  reader refuses today (`docs/upstream/OBSERVED.md`, "Older and revised files";
+  https://github.com/xippios/sdk-usda-wasde/issues/20 asks for the revision); 2013-07
   (95622) lists `R1` and `ORIG` PDF and XLS files beside one XML without a prefix.
   `get_data` and the three lists refuse a month before July 2010 before anything is sent,
   since the first XML is that of 2010-07-09, release 95659 (`FIRST_XML`;
@@ -210,8 +211,11 @@ where it changes them.
   against the latest XLS's block titles. The three list tasks and `get_report_text` run
   live through the fixture `served`, which hands their downloads the session's copy, their
   lookups live unless esmis's cache answers them. The requests are keyless, three of them
-  downloads, about 6 with esmis's cache and at most 24 without a hit, as counted from the
-  code (https://github.com/xippios/sdk-usda-wasde/pull/64); core's testing plugin prints
-  the count of a run, `requests sent by the live run: <n>`. The bytes and the line layout
-  of the November 2026 XML are
+  downloads: 25 without a hit of esmis's cache, as counted from the code, 2 for
+  `test_list_releases_live`, 10 in `latest` (the walk of `list_releases` and of `get_data`,
+  2 pages each, then the release and the file for the XML, the XLS and the PDF), then 3,
+  4, 3 and 3 for the lookups of `list_tables`, `list_commodities`, `list_regions` and
+  `get_report_text`, and about 6 where the cache answers the repeated reads. Core's testing
+  plugin prints the count of a run, `requests sent by the live run: <n>`. The bytes and
+  the line layout of the November 2026 XML are
   https://github.com/xippios/sdk-usda-wasde/issues/42's to record.

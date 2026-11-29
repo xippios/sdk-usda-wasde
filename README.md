@@ -10,24 +10,29 @@ retrieved_at, request).
 
 Of WASDE the package reads what ESMIS catalogs (`docs/upstream/`): the list of WASDE's
 releases with their files, and of a month's release its XML, its XLS and its PDF. The XML's
-tables, printed pages 8 to 37, are read as one record per value, from July 2010, the first
-month whose WASDE has an XML file. On pages 12 to 15, whose XML names no table's commodity,
-the record reads the block titles of the same release's XLS, and where the XLS cannot be
-read a fixed table of the report's layout. The narrative is read from the XLS's sheet
-`WASDE Text`, and from the PDF's narrative pages, text only, where the release has no XLS
-or its XLS holds none. A documented choice that a caller cannot make yet stands here with
+tables, printed pages 8 to 37, are read as one record per value from a file of the layout
+that the reader knows, October 2026's, which the files of 2020-10, 2024-12 and 2025-05
+share. On pages 12 to 15, whose XML names no table's commodity, the record reads the block
+titles of the same release's XLS, and where the XLS cannot be read a fixed table of the
+report's layout. The narrative is read from the XLS's sheet `WASDE Text`, and from the
+PDF's narrative pages, text only, where the release has no XLS, or its XLS has no such
+sheet or no text in it. A documented choice that a caller cannot make yet stands here with
 its public issue (sdk-core ADR-0060, decision 8):
 
-- The TXT tables of the releases before July 2010: `get_data` and the three lists refuse an
-  earlier month before anything is sent
+- The TXT tables of the releases before July 2010, the first month whose WASDE has an XML
+  file: `get_data` and the three lists refuse an earlier month before anything is sent
   (https://github.com/xippios/sdk-usda-wasde/issues/31).
+- The XML of the older layouts, which the reader refuses with `ValidationError` after its
+  download: of the files read, those of 2010-07, 2011-07, 2013-08 and 2014-10, and the
+  months read stand for no month between them (`docs/upstream/OBSERVED.md`, "Older and
+  revised files"; https://github.com/xippios/sdk-usda-wasde/issues/19).
 - The XLS's page sheets, which print the unit of each row of the U.S. pages, where the XML
   states none, so `unit` stays `None` there
   (https://github.com/xippios/sdk-usda-wasde/issues/17).
-- A release or a file of a month that the caller names: a task reads the month's latest
+- A release or a file of a month that the caller names: a task takes the month's latest
   release that carries the file kind, and of its files the first of that kind that ESMIS
-  lists, so in August 2013 it reads the superseded original's XML,
-  `ORIGwasde-08-12-2013.xml`, and never the revision's
+  lists, so in August 2013 it takes the superseded original's XML,
+  `ORIGwasde-08-12-2013.xml`, which the reader refuses today, and never the revision's
   (https://github.com/xippios/sdk-usda-wasde/issues/16,
   https://github.com/xippios/sdk-usda-wasde/issues/20).
 - WAOB's archive of report data on www.usda.gov, monthly CSV files and two ZIP files of the
@@ -114,7 +119,7 @@ it. xippios-usda-esmis's client keeps ESMIS's answers for 300 seconds, so a seco
 the month within that time reads only its files. Each call downloads the month's file and
 keeps nothing. `get_report_text` answers the narrative as text, from the XLS's
 sheet `WASDE Text`, or from the PDF's narrative pages for a release without an XLS or
-whose XLS has no such sheet; no figure is ever read from a PDF. `meta.vintage` of every
+whose XLS has no such sheet or no text in it; no figure is ever read from a PDF. `meta.vintage` of every
 task that reads a file is the ESMIS release id. Task functions are listed in the status
 table below.
 
