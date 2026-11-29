@@ -45,6 +45,27 @@ def test_a_run_sends_sixteen_requests() -> None:
     assert probe.REQUESTS == 16
 
 
+def test_a_run_says_its_requests_and_their_attempts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The line a run prints first counts as the docstring does: 16 requests, at most 64
+    attempts with the 4 that esmis's client gives each.
+
+    The stop built here is an input of the test, not an answer from ESMIS: the run stops
+    before its first request, and nothing is sent.
+    """
+    probe = load_script()
+
+    async def stopped(directory: Path) -> tuple[list[str], str | None]:
+        return [], "stopped at release 95659: TransportError: the test's stop"
+
+    monkeypatch.setattr(probe, "_fetch_all", stopped)
+    assert probe.main(["--keep", str(tmp_path)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "sending 16 requests, at most 64 attempts with esmis's retries"
+    assert lines[1].startswith("stopped at release 95659")
+
+
 def test_a_file_is_fetched_through_esmis_s_download_task(
     replay_fixture: ReplayFixture, tmp_path: Path
 ) -> None:
