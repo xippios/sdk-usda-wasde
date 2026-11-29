@@ -21,6 +21,7 @@ and the download of its PDF, whole (``download_release_file/wasde-07-09-2010_pdf
 Every tool is called end to end through the MCP server.
 """
 
+import dataclasses
 import importlib.util
 import inspect
 import json
@@ -37,7 +38,7 @@ import respx
 from pydantic import TypeAdapter
 from pydantic_core import to_jsonable_python
 from xippios.core import InvalidRequestError, NotFoundError, ValidationError
-from xippios.core.mcp import cap_result
+from xippios.core.mcp import ToolSet, build_server, cap_result
 from xippios.core.pagination import fetch_pages
 from xippios.core.testing import (
     ReplayFixture,
@@ -465,7 +466,7 @@ def test_get_data_s_cap_holds_the_longest_title_of_october_2026() -> None:
 def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> None:
     """The bytes: the measure the cap is set from, ``World Cotton Supply and Use`` in the three
     months read whole, at most 508,255 bytes, which 655,360 bytes hold with its ``meta`` and
-    about a fifth to spare (sdk-core ADR-0038, decision 4)."""
+    more than a fifth to spare (sdk-core ADR-0038, decision 4)."""
     cap = tasks.MCP_CAPS["get_data"]
     records, size = WHOLE_MONTHS[month]
     assert records <= cap.max_rows
@@ -505,13 +506,15 @@ async def test_get_data_answers_the_largest_table_whole_over_mcp(
 
 @pytest.mark.anyio
 async def test_get_data_s_cut_answer_names_its_filters(replay_fixture: ReplayFixture) -> None:
-    """A month unfiltered is cut, and its note names the filters, with no offset to continue:
-    the replayed sample's 580 records of pages 8, 35 and 36 pass the byte bound."""
+    """A cut answer's note names the filters, with no offset to continue: ``MCP_CAPS``'s cap
+    through a server built as ``mcp.py`` builds it, rows cut to 2, since the replayed sample's
+    580 records of pages 8, 35 and 36 pass the cap's byte bound by about 3,000 bytes alone."""
     replay_october(replay_fixture, "wasde1026_xml")
-    payload = await mcp_call(server, "usda_wasde_get_data", {"year": 2026, "month": 10})
-    cap = tasks.MCP_CAPS["get_data"]
+    cap = dataclasses.replace(tasks.MCP_CAPS["get_data"], max_rows=2)
+    narrow = build_server(ToolSet(SOURCE, [tasks.get_data], caps={"get_data": cap}))
+    payload = await mcp_call(narrow, "usda_wasde_get_data", {"year": 2026, "month": 10})
     shown = len(payload["data"])
-    assert 0 < shown < 580
+    assert shown == 2
     counts = f"showing {shown} of 580 rows (cap: {cap.max_rows} rows or {cap.max_bytes} bytes)"
     assert payload["note"] == f"{counts}; {cap.note}"
     assert "offset" not in payload["note"]
