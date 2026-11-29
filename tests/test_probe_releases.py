@@ -72,8 +72,8 @@ def test_a_file_is_fetched_through_esmis_s_download_task(
     """xippios-usda-esmis's ``download_release_file`` reads the release and sends the file
     through esmis's client, never this package's (conventions §2; sdk-core ADR-0021).
 
-    The probe of release 796099 built here is an input of the test, the recorded download's
-    body the sample ``sr08_sr35_sr36.xml``.
+    The probe of release 796099 built here is an input of the test, not an answer from ESMIS.
+    The download replays the recorded exchange, whose body is the sample ``sr08_sr35_sr36.xml``.
     """
     probe = load_script()
     release = replay_fixture("release_find_by_id", "796099")

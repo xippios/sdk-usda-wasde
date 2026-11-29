@@ -30,7 +30,7 @@ from collections.abc import Sequence
 from datetime import UTC
 from pathlib import Path
 
-from xippios.core import XippiosError, sync
+from xippios.core import RetryPolicy, XippiosError, sync
 from xippios.usda.esmis import tasks as esmis
 
 from xippios.usda.wasde.parse.wasde_xls import parse_wasde_xls, read_block_titles
@@ -70,6 +70,9 @@ PROBES = (
 
 REQUESTS = 2 * len(PROBES)
 """The requests one run sends: the release and the file for each probe."""
+
+ATTEMPTS = RetryPolicy().max_attempts
+"""The attempts esmis's client gives each request, core's default ``RetryPolicy``: 4."""
 
 
 def _file(probe: Probe) -> str:
@@ -137,7 +140,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     directory: Path = args.keep or args.source
     if args.keep:
         directory.mkdir(parents=True, exist_ok=True)
-        print(f"sending {REQUESTS} requests, each once")  # noqa: T201
+        sending = f"sending {REQUESTS} requests, at most {REQUESTS * ATTEMPTS} attempts"
+        print(f"{sending} with esmis's retries")  # noqa: T201
         lines, stopped = sync(_fetch_all)(directory)
         (directory / "manifest.tsv").write_text("".join(f"{line}\n" for line in lines))
         if stopped:

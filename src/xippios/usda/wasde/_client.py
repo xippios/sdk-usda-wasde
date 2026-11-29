@@ -2,8 +2,10 @@
 
 No task sends through it: every request a task makes goes through ``xippios-usda-esmis``'s
 tasks (conventions §2; sdk-core ADR-0021), whose client keeps ESMIS's pace and keeps its
-answers in core's response cache for 300 seconds, and so do the scripts but in one
-request. It stays for that request, the file's GET that ``scripts/cut_sample.py`` sends by
+answers in core's response cache for 300 seconds, and so do the scripts that fetch a
+release's file, but for one request; the snapshot's two pages of ESMIS's host go through
+the client that core's refresh frame builds (``scripts/refresh_upstream.py``; conventions
+§3). It stays for that one request, the file's GET that ``scripts/cut_sample.py`` sends by
 core's ``send_once`` where it records the download's fixture: core's recorder sends
 through the source's own client and returns the exchange, which esmis's
 ``download_release_file`` writes to a file and returns none of, and a script imports
