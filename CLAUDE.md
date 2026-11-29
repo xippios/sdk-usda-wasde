@@ -132,20 +132,21 @@ where it changes them.
 - **A commodity or a region that the path does not state** (ADR-0060, decision 7, its one
   exception). The region that starts the table's title, `U.S.`, `Mexico` or `World`, is
   the record's region, `region_source` `"title"`, and the commodity that the title names
-  its commodity, `commodity_source` `"title"`. On pages 12 to 15, whose titles name several commodities,
-  the Nth table's commodity is the Nth block title that the same release's XLS prints on
-  sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the oldest workbooks print
-  it in columns 1 to 4), `"xls"`, where the sheet prints as many as the page has tables;
-  else the Nth of `LAYOUT`, the fixed table of the report's layout keyed by the page's
-  title, `"layout"`, where the page has as many tables as it names, two, three, three and
-  three; a page with another count raises `ValidationError` (the maintainer's decision of
-  2026-11-27; https://github.com/xippios/sdk-core/issues/633 asks that the exception name
-  the fixed table). `get_data` downloads the XLS where its `table` and `region` keep a
-  record of those pages, `list_commodities` always, and `list_tables` and `list_regions`
-  never. An XLS that cannot be read leaves the layout's commodity, and `meta.request` names
-  `xls_url` only where a record reads the XLS. Offline tests hold `LAYOUT` against the block
-  titles that `docs/upstream/OBSERVED.md` lists and against the XLS sample, and the live
-  suite against the latest XLS each night (conventions §10; sdk-core ADR-0061, decision 12).
+  its commodity, `commodity_source` `"title"`. On pages 12 to 15, whose titles name
+  several commodities, the Nth table's commodity is the Nth block title that the same
+  release's XLS prints on sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the
+  oldest workbooks print it in columns 1 to 4), `"xls"`, where the sheet prints as many as
+  the page has tables; else the Nth of `LAYOUT`, the fixed table of the report's layout
+  keyed by the page's title, `"layout"`, where the page has as many tables as it names,
+  two, three, three and three; a page with another count raises `ValidationError`
+  (sdk-core ADR-0060, decision 7, amendment 2026-11-29, which names the fixed table; the
+  maintainer's decision of 2026-11-27). `get_data` downloads the XLS where its `table` and
+  `region` keep a record of those pages, `list_commodities` always, and `list_tables` and
+  `list_regions` never. An XLS that cannot be read leaves the layout's commodity, and
+  `meta.request` names `xls_url` only where a record reads the XLS. Offline tests hold
+  `LAYOUT` against the block titles that `docs/upstream/OBSERVED.md` lists and against the
+  XLS sample, and the live suite against the latest XLS each night (conventions §10;
+  sdk-core ADR-0061, decision 12).
 - **Units.** `unit` carries only what the file states for the row or the page
   (https://github.com/xippios/sdk-usda-wasde/pull/3). On the reliability pages `average`,
   `smallest` and `largest` take the nearest `commodity_label` attribute of their table at
