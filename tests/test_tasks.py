@@ -24,6 +24,7 @@ Every tool is called end to end through the MCP server.
 import importlib.util
 import inspect
 import json
+import re
 import tempfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -62,6 +63,7 @@ from xippios.usda.wasde.parse import (
     parse_wasde_xml,
     read_block_titles,
 )
+from xippios.usda.wasde.parse.wasde_xml import label
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FILES = FIXTURES / "files"
@@ -386,12 +388,55 @@ def compact_bytes(records: list[Any]) -> int:
     return len(text.encode("utf-8"))
 
 
+WORLD_COTTON = "World Cotton Supply and Use"
+"""The longest and the largest table of a whole month: page 27 repeats page 26's title, and
+``table`` keeps both pages (``docs/upstream/OBSERVED.md``, "Pages, titles and the path to
+each value"). No sample holds those pages."""
+
+WHOLE_MONTHS = {
+    "2020-10": (588, 508_255),
+    "2024-12": (588, 507_160),
+    "2025-05": (588, 503_522),
+}
+"""``World Cotton Supply and Use`` in each file that ``docs/upstream/OBSERVED.md`` records as
+read whole ("Older and revised files"), by its records and their bytes as ``compact_bytes``
+counts them, measured offline on those files with the XLS sample's block titles, as
+``sample_tables`` reads the samples: the largest table of each month, of 34. The files are not
+committed, so the measure stands here as it was read."""
+
+REGION_ROWS = 28
+"""The records of one region in ``World Cotton Supply and Use``: 21 regions of 28 each in the
+file of 2024-12, as measured with ``WHOLE_MONTHS``."""
+
+ENVELOPE = 2_048
+"""Room for an answer's ``meta`` beside its records over MCP, about 500 bytes in the replays."""
+
+OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
+PAGE_ROW = re.compile(r"^\| `sr\d+`, \d+ \| (?P<titles>[^|]+) \| [^|]+ \| (?P<values>\d+) \|$")
+"""A row of ``OBSERVED.md``'s table of October 2026's pages whose values are counted, which
+the reliability pages, counted by their rows, are not."""
+
+
+def observed_values_by_title() -> dict[str, int]:
+    """The values of October 2026 under each title that heads a page alone, as read, summed
+    over its pages, as ``docs/upstream/OBSERVED.md`` counts them page by page."""
+    totals: dict[str, int] = {}
+    for line in OBSERVED.read_text(encoding="utf-8").splitlines():
+        row = PAGE_ROW.match(line)
+        if row is None or "<br>" in row["titles"]:
+            continue
+        title = label(row["titles"]) or ""
+        totals[title] = totals.get(title, 0) + int(row["values"])
+    return totals
+
+
 def test_get_data_has_an_unpaged_cap_that_names_its_filters() -> None:
     """A cap of its own, unpaged, since a continuation would run the task again and download
     the month's file again (conventions §8; sdk-core ADR-0061, decision 9), and a note that
-    names the filters and the tools that list their values (sdk-core ADR-0038, decision 2)."""
+    names the filters and the tools that list their values (sdk-core ADR-0038, decisions 2
+    and 3)."""
     cap = tasks.MCP_CAPS["get_data"]
-    assert (cap.max_rows, cap.max_bytes) == (400, 393_216)
+    assert (cap.max_rows, cap.max_bytes) == (640, 655_360)
     assert (cap.paged, cap.keep) == (False, "first")
     assert cap.note is not None
     for named in (
@@ -406,13 +451,33 @@ def test_get_data_has_an_unpaged_cap_that_names_its_filters() -> None:
         assert named in cap.note, named
 
 
+def test_get_data_s_cap_holds_the_longest_title_of_october_2026() -> None:
+    """The rows: ``World Cotton Supply and Use`` heads pages 26 and 27, 294 values each, the
+    most values under one title of October 2026, and the cap holds them with room for one
+    more region, where 400 rows cut them."""
+    totals = observed_values_by_title()
+    longest = max(totals, key=totals.__getitem__)
+    assert (longest, totals[longest]) == (WORLD_COTTON, 588), "as OBSERVED.md counts them"
+    assert totals[longest] + REGION_ROWS <= tasks.MCP_CAPS["get_data"].max_rows
+
+
+@pytest.mark.parametrize("month", sorted(WHOLE_MONTHS))
+def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> None:
+    """The bytes: the measure the cap is set from, ``World Cotton Supply and Use`` in the three
+    months read whole, at most 508,255 bytes, which 655,360 bytes hold with its ``meta`` and
+    about a fifth to spare (sdk-core ADR-0038, decision 4)."""
+    cap = tasks.MCP_CAPS["get_data"]
+    records, size = WHOLE_MONTHS[month]
+    assert records <= cap.max_rows
+    assert size + ENVELOPE <= cap.max_bytes
+    assert max(size for _, size in WHOLE_MONTHS.values()) * 6 // 5 <= cap.max_bytes
+
+
 def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
-    """The measure the cap is set from: every table of the nine samples of October 2026,
-    pages 8, 9, 11 to 17, 24, 31, 32 and 34 to 37, by its records and their bytes. The
-    largest by bytes is page 35's, 252 records of 325,339 bytes, and the longest
-    ``U.S. Meats Supply and Use``, 280 records, so 393,216 bytes, six times core's default,
-    and 400 rows hold each whole with room for a month that prints more rows (sdk-core
-    ADR-0038, decision 4)."""
+    """The samples' measure, beside the whole months': every table of the nine samples of
+    October 2026, pages 8, 9, 11 to 17, 24, 31, 32 and 34 to 37, by its records and their
+    bytes. The largest by bytes is page 35's, 252 records of 325,339 bytes, as in the whole
+    months, and the longest ``U.S. Meats Supply and Use``, 280 records; each comes whole."""
     cap = tasks.MCP_CAPS["get_data"]
     tables = sample_tables()
     sizes = {table: (len(records), compact_bytes(records)) for table, records in tables.items()}
