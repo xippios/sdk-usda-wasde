@@ -100,9 +100,24 @@ __all__ = [
 BULK_TASKS: frozenset[str] = frozenset()
 
 # MCP_CAPS, only where a tool needs a result cap of its own (conventions §8, sdk-core
-# ADR-0038). None does: every tool keeps the default, 200 rows or 64 KB, whose note names
-# the narrowing; get_data's filters narrow a month's records.
-MCP_CAPS: Mapping[str, ResultCap] = {}
+# ADR-0038). get_data's holds one table whole, which an agent reads as one, as get_table's
+# 400 rows did in 0.2.0 (ADR-0038, decision 4): measured on the nine XML samples of October
+# 2026, the largest table is page 35's, 252 records of 325,339 bytes, and the longest has
+# 280 records, so 400 rows and six times the default bytes, 393,216, hold each with room
+# (tests/test_tasks.py). It is unpaged: a continuation would run the task again and
+# download the month's file again (sdk-core ADR-0061, decision 9). Its note names the
+# filters (ADR-0038, decision 2). Every other tool keeps the default, 200 rows or 64 KB.
+MCP_CAPS: Mapping[str, ResultCap] = {
+    "get_data": ResultCap(
+        max_rows=400,
+        max_bytes=393_216,
+        note=(
+            "pass table, from usda_wasde_list_tables, to read one table whole, and commodity "
+            "or region, from usda_wasde_list_commodities and usda_wasde_list_regions, to read "
+            "a part of it; each keeps the records whose _label equals it"
+        ),
+    ),
+}
 
 MCP_INSTRUCTIONS = (
     "USDA WAOB World Agricultural Supply and Demand Estimates via xippios. "
@@ -362,12 +377,12 @@ async def get_data_async(
     Read from the release's XML, pages 8 to 37: 6543 values for October 2026. A record
     holds the report's number and month, the table, commodity, region, market year with
     its status, forecast month, row label, class, statistic, unit, the value as printed
-    with its number, and its footnotes, each label beside its ``_label``. On pages
-    12 to 15 the commodity is the block title of the release's XLS, else the report's
-    layout (``commodity_source``). The filters keep the records whose ``_label`` equals
-    them. Requests, each tried up to 4 times: the pages of ESMIS's list from the newest to
-    one past the month, 25 releases a page (2 for the last two years), at most 24, the
-    release, the XML, and the XLS for a record of pages 12 to 15: 27 at most. A month
+    with its number, its footnotes, each label beside its ``_label``. On pages 12 to 15
+    the commodity is the block title of the release's XLS, else the report's layout
+    (``commodity_source``). After the fetch, the filters keep the records whose
+    ``_label`` equals them. Requests, each tried up to 4 times: the pages of ESMIS's list
+    from the newest to one past the month, 25 releases a page (2 for the last two years),
+    at most 24, the release, the XML, and the XLS for pages 12 to 15: 27 at most. A month
     before July 2010 raises ``InvalidRequestError`` before anything is sent; a past month
     without a WASDE gives the empty list and a note, a later one ``NotFoundError``.
 
@@ -630,15 +645,15 @@ async def _narrative(
 async def get_report_text_async(year: int, month: int) -> Result[list[str]]:
     r"""The narrative of a month's WASDE release, WAOB's commodity paragraphs, as text.
 
-    Read from the release's XLS, sheet ``WASDE Text``: one string per row that holds text,
-    as printed, the first the report's number (``"WASDE - 676\r"``), 25 for October 2026.
-    A release without an XLS, or whose XLS holds no such sheet while it has a PDF, is read
-    from its PDF: one string per page before the one headed Interagency Commodity
-    Estimates Committees, as pypdf extracts it; no figure comes from a PDF. The release
-    is the month's latest that carries an XLS or a PDF. Requests, each tried up to
+    Read from the release's XLS, sheet ``WASDE Text``: one string a row with text, as
+    printed, the first the report's number (``"WASDE - 676\r"``), 25 for October 2026. A
+    release without an XLS, or whose XLS holds no such sheet or no text in it while it has
+    a PDF, is read from its PDF: one string a page before the one headed Interagency
+    Commodity Estimates Committees, as pypdf extracts it; no figure comes from a PDF. The
+    release read is the month's latest with an XLS or a PDF. Requests, each tried up to
     4 times: the pages of ESMIS's list from the newest to one past the month, 25 releases a
     page (2 for the last two years), at most 24, back to about 1982, the release, the file,
-    and the PDF after an XLS without the sheet: 27 at most. A past month without a WASDE
+    and the PDF after such an XLS: 27 at most. A past month without a WASDE
     gives the empty list and a note; a later one, or one whose releases hold neither file,
     ``NotFoundError``; one before about 1982 ``InvalidRequestError``.
 

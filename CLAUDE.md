@@ -164,8 +164,15 @@ where it changes them.
   tables, its `commodity` and `region` a commodity's rows, and the first row of
   `list_releases` the latest release. The package packages no list and builds none, so no
   reference refresh runs before a release (conventions §12), and `.copier-answers.yml`
-  records `has_reference_data: false`. No tool has a cap of its own (`MCP_CAPS` is empty):
-  each keeps core's default, 200 rows or 64 KB, whose note names the narrowing.
+  records `has_reference_data: false`. `get_data` alone has a cap of its own over MCP
+  (`MCP_CAPS`; sdk-core ADR-0038, decision 4): 400 rows or 393,216 bytes, which hold one
+  table whole, as `get_table`'s 400 rows did in 0.2.0, measured on the nine XML samples,
+  whose largest table is page 35's, 252 records of 325,339 bytes, and whose longest holds
+  280 (`test_get_data_s_cap_holds_every_table_of_the_samples_whole`). It is unpaged, since
+  a continuation would run the task again and download the month's file again (sdk-core
+  ADR-0061, decision 9), and its note names `table`, `commodity` and `region` with the
+  tools that list their values (ADR-0038, decision 2). Every other tool keeps core's
+  default, 200 rows or 64 KB.
 - **The narrative.** `get_report_text(year, month)` reads the release's XLS, sheet
   `WASDE Text` (`parse/wasde_xls.py`): one string per row with text, verbatim (25 for
   October 2026, the first `WASDE - 676\r`). A release without an XLS, or whose XLS has no
