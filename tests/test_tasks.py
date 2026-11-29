@@ -37,7 +37,7 @@ import pytest
 import respx
 from pydantic import TypeAdapter
 from pydantic_core import to_jsonable_python
-from xippios.core import InvalidRequestError, NotFoundError, ValidationError
+from xippios.core import InvalidRequestError, NotFoundError, RetryPolicy, ValidationError
 from xippios.core.mcp import ToolSet, build_server, cap_result
 from xippios.core.pagination import fetch_pages
 from xippios.core.testing import (
@@ -182,15 +182,51 @@ MOST_BESIDE_THE_WALK = {
 }
 """The requests a month's task sends beside its walk: the release and each file it can read."""
 
+ATTEMPTS = RetryPolicy().max_attempts
+"""The attempts of each request, core's default ``RetryPolicy``, which xippios-usda-esmis's
+client keeps: 4."""
+
+
+def described(name: str) -> str:
+    """A task's description, the docstring before ``Args:``, its lines joined by a space."""
+    return " ".join((inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].split())
+
 
 @pytest.mark.parametrize("name", sorted(MOST_BESIDE_THE_WALK))
 def test_a_month_s_description_states_the_walk_s_bound(name: str) -> None:
     """The most a call sends rests on the walk's bound of pages, never on a count of pages
-    that grows by one with every 25 releases (conventions §8)."""
-    description = " ".join((inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].split())
+    that grows by one with every 25 releases, and the most it spends counts the retries
+    (conventions §8; sdk-core ADR-0061, decision 8)."""
+    description = described(name)
+    most = esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]
     assert f"at most {esmis.WALK_PAGES}," in description
-    assert f": {esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]} at most." in description
+    assert f": {most} at most, {most * ATTEMPTS} with {ATTEMPTS} attempts each." in description
     assert "July 2010)" not in description, "no count of pages that a release moves"
+    assert "each tried up to" not in description, "the retries are counted, not named"
+
+
+def test_list_releases_s_description_counts_the_retries() -> None:
+    """One request a page, at most 24, each of 4 attempts (conventions §8)."""
+    most = esmis.WALK_PAGES
+    assert f"at most {most}, {most * ATTEMPTS} with {ATTEMPTS} attempts each," in described(
+        "list_releases"
+    )
+
+
+def observed_titles_of_october_2026() -> list[str]:
+    """The printed titles of ``OBSERVED.md``'s table of October 2026's pages, page by page."""
+    text = OBSERVED.read_text(encoding="utf-8")
+    note = text.split("### Pages, titles and the path to each value\n", 1)[1].split("\n### ")[0]
+    rows = re.findall(r"^\| `sr\d+`, \d+ \| ([^|]+) \| ", note, re.MULTILINE)
+    return [title for row in rows for title in row.split("<br>")]
+
+
+def test_list_tables_counts_october_2026_s_printed_titles() -> None:
+    """One row per distinct printed title: ``OBSERVED.md`` prints 35 titles on October
+    2026's pages, of which page 27 repeats page 26's, so 34 rows."""
+    titles = observed_titles_of_october_2026()
+    assert (len(titles), len(set(titles))) == (35, 34)
+    assert f"{len(set(titles))} for October 2026" in described("list_tables")
 
 
 def test_list_releases_projects_esmis_releases(replay_fixture: ReplayFixture) -> None:
