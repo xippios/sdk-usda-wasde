@@ -4,7 +4,8 @@ Each sample is a verbatim cut of the October 2026 release's file that keeps whol
 (``tests/fixtures/files/README.md``), and the XLS sample the same release's workbook cut to
 six sheets. The tests assert the record's shape and the labels the file prints, never a
 size: the fields and their readings, where a commodity and a region come from, the fixed
-table of the layout against the XLS sample, the footnotes and their texts, the value with
+table of the layout against the block titles that ``docs/upstream/OBSERVED.md`` lists and
+against the XLS sample, the footnotes and their texts, the value with
 its number, the reliability records and their carried unit, and that every value
 attribute of a sample, and nothing else, gives a record. The refusals are tested on small
 XML texts written in the test, never on a fixture file.
@@ -47,6 +48,7 @@ VALUE_ATTRIBUTE = re.compile(
 )
 PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
 """The sample that holds each of pages 12 to 15."""
+OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
 
 
 def records(case: str, **kwargs: object) -> list[WasdeRecord]:
@@ -260,6 +262,21 @@ def test_without_the_xls_pages_12_to_15_read_the_layout() -> None:
     assert records("sr14", block_titles={14: ["ONE", "TWO"]})[0].commodity_source == "layout", (
         "a sheet with another count of titles is not read"
     )
+
+
+def observed_block_titles() -> dict[str, tuple[str, ...]]:
+    """``OBSERVED.md``'s note "Block titles of pages 12 to 15": each page's title as read,
+    with the block titles its sheet prints, in order."""
+    text = OBSERVED.read_text(encoding="utf-8")
+    note = text.split("### Block titles of pages 12 to 15\n", 1)[1].split("\n### ", 1)[0]
+    rows = re.findall(r"^\| `Page 1[2-5]` \| ([^|]+) \| ([^|]+) \|$", note, re.MULTILINE)
+    return {label(title) or "": tuple(re.findall(r"`([^`]+)`", texts)) for title, texts in rows}
+
+
+def test_the_fixed_table_is_the_block_titles_observed_md_lists() -> None:
+    """Conventions §10: a value set written by hand, held against the document under
+    ``docs/upstream/`` that it was written from (sdk-core ADR-0061, decision 12)."""
+    assert observed_block_titles() == dict(LAYOUT)
 
 
 def test_the_fixed_table_is_the_xls_sample_s_block_titles() -> None:
