@@ -53,6 +53,8 @@ tests/
   test_refresh_upstream.py  the snapshot's declaration and its hooks, offline
   test_observed.py docs/upstream/OBSERVED.md as committed: the release files it was written
                    from and what each note names as observed in
+  test_readme.py   the README's Scope: its place before Install, and the public issue of
+                   each choice it leaves out
 docs/upstream/
   pages/           the ESMIS publication page and its newest release, WAOB's WASDE page and
                    the four pages its menu links, converted to Markdown
