@@ -1,15 +1,19 @@
 """The package's one configured ``AsyncClient`` and its error mapping (conventions §6).
 
 No task sends through it: every request a task makes goes through ``xippios-usda-esmis``'s
-tasks (sdk-core ADR-0021), whose client keeps ESMIS's pace and keeps its answers in core's
-response cache for 300 seconds. It stays for the scripts that fetch a release's file
-themselves, ``scripts/cut_sample.py``, which sends its one download through it by core's
-``send_once``, and ``scripts/probe_releases.py``: a script imports nothing private of its
-dependency, and core's recorder sends through the source's own client, so no script
-builds one (https://github.com/xippios/sdk-usda-wasde/issues/29). It reaches ESMIS at
-ESMIS's pace and keeps no cache, since ``send_once`` never reads one. ``SOURCE`` names this
-package in every ``ResultMeta``, and ``ENV_VARS`` beside it the variables the package
-reads, which a host reads from the package contract: none, as the API is keyless.
+tasks (conventions §2; sdk-core ADR-0021), whose client keeps ESMIS's pace and keeps its
+answers in core's response cache for 300 seconds, and so do the scripts that fetch a
+release's file, but for one request; the snapshot's two pages of ESMIS's host go through
+the client that core's refresh frame builds (``scripts/refresh_upstream.py``; conventions
+§3). It stays for that one request, the file's GET that ``scripts/cut_sample.py`` sends by
+core's ``send_once`` where it records the download's fixture: core's recorder sends
+through the source's own client and returns the exchange, which esmis's
+``download_release_file`` writes to a file and returns none of, and a script imports
+nothing private of its dependency (https://github.com/xippios/sdk-usda-wasde/issues/29).
+It reaches ESMIS at ESMIS's pace and keeps no cache, since ``send_once`` never reads one.
+``SOURCE`` names this package in every ``ResultMeta``, and ``ENV_VARS`` beside it the
+variables the package reads, which a host reads from the package contract: none, as the
+API is keyless.
 """
 
 import httpx

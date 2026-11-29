@@ -37,7 +37,7 @@ import pytest
 import respx
 from pydantic import TypeAdapter
 from pydantic_core import to_jsonable_python
-from xippios.core import InvalidRequestError, NotFoundError, ValidationError
+from xippios.core import InvalidRequestError, NotFoundError, RetryPolicy, ValidationError
 from xippios.core.mcp import ToolSet, build_server, cap_result
 from xippios.core.pagination import fetch_pages
 from xippios.core.testing import (
@@ -182,15 +182,51 @@ MOST_BESIDE_THE_WALK = {
 }
 """The requests a month's task sends beside its walk: the release and each file it can read."""
 
+ATTEMPTS = RetryPolicy().max_attempts
+"""The attempts of each request, core's default ``RetryPolicy``, which xippios-usda-esmis's
+client keeps: 4."""
+
+
+def described(name: str) -> str:
+    """A task's description, the docstring before ``Args:``, its lines joined by a space."""
+    return " ".join((inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].split())
+
 
 @pytest.mark.parametrize("name", sorted(MOST_BESIDE_THE_WALK))
 def test_a_month_s_description_states_the_walk_s_bound(name: str) -> None:
     """The most a call sends rests on the walk's bound of pages, never on a count of pages
-    that grows by one with every 25 releases (conventions §8)."""
-    description = " ".join((inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].split())
+    that grows by one with every 25 releases, and the most it spends counts the retries
+    (conventions §8; sdk-core ADR-0061, decision 8)."""
+    description = described(name)
+    most = esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]
     assert f"at most {esmis.WALK_PAGES}," in description
-    assert f": {esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]} at most." in description
+    assert f": {most} at most, {most * ATTEMPTS} with {ATTEMPTS} attempts each." in description
     assert "July 2010)" not in description, "no count of pages that a release moves"
+    assert "each tried up to" not in description, "the retries are counted, not named"
+
+
+def test_list_releases_s_description_counts_the_retries() -> None:
+    """One request a page, at most 24, each of 4 attempts (conventions §8)."""
+    most = esmis.WALK_PAGES
+    assert f"at most {most}, {most * ATTEMPTS} with {ATTEMPTS} attempts each," in described(
+        "list_releases"
+    )
+
+
+def observed_titles_of_october_2026() -> list[str]:
+    """The printed titles of ``OBSERVED.md``'s table of October 2026's pages, page by page."""
+    text = OBSERVED.read_text(encoding="utf-8")
+    note = text.split("### Pages, titles and the path to each value\n", 1)[1].split("\n### ")[0]
+    rows = re.findall(r"^\| `sr\d+`, \d+ \| ([^|]+) \| ", note, re.MULTILINE)
+    return [title for row in rows for title in row.split("<br>")]
+
+
+def test_list_tables_counts_october_2026_s_printed_titles() -> None:
+    """One row per distinct printed title: ``OBSERVED.md`` prints 35 titles on October
+    2026's pages, of which page 27 repeats page 26's, so 34 rows."""
+    titles = observed_titles_of_october_2026()
+    assert (len(titles), len(set(titles))) == (35, 34)
+    assert f"{len(set(titles))} for October 2026" in described("list_tables")
 
 
 def test_list_releases_projects_esmis_releases(replay_fixture: ReplayFixture) -> None:
@@ -395,9 +431,9 @@ WORLD_COTTON = "World Cotton Supply and Use"
 each value"). No sample holds those pages."""
 
 WHOLE_MONTHS = {
-    "2020-10": (588, 508_255),
-    "2024-12": (588, 507_160),
-    "2025-05": (588, 503_522),
+    "2020-10": (588, 525_895),
+    "2024-12": (588, 524_800),
+    "2025-05": (588, 521_162),
 }
 """``World Cotton Supply and Use`` in each file that ``docs/upstream/OBSERVED.md`` records as
 read whole ("Older and revised files"), by its records and their bytes as ``compact_bytes``
@@ -465,7 +501,7 @@ def test_get_data_s_cap_holds_the_longest_title_of_october_2026() -> None:
 @pytest.mark.parametrize("month", sorted(WHOLE_MONTHS))
 def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> None:
     """The bytes: the measure the cap is set from, ``World Cotton Supply and Use`` in the three
-    months read whole, at most 508,255 bytes, which 655,360 bytes hold with its ``meta`` and
+    months read whole, at most 525,895 bytes, which 655,360 bytes hold with its ``meta`` and
     more than a fifth to spare (sdk-core ADR-0038, decision 4)."""
     cap = tasks.MCP_CAPS["get_data"]
     records, size = WHOLE_MONTHS[month]
@@ -477,7 +513,7 @@ def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> 
 def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
     """The samples' measure, beside the whole months': every table of the nine samples of
     October 2026, pages 8, 9, 11 to 17, 24, 31, 32 and 34 to 37, by its records and their
-    bytes. The largest by bytes is page 35's, 252 records of 325,339 bytes, as in the whole
+    bytes. The largest by bytes is page 35's, 252 records of 333,403 bytes, as in the whole
     months, and the longest ``U.S. Meats Supply and Use``, 280 records; each comes whole."""
     cap = tasks.MCP_CAPS["get_data"]
     tables = sample_tables()
@@ -485,7 +521,7 @@ def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
     largest = max(sizes, key=lambda table: sizes[table][1])
     longest = max(sizes, key=lambda table: sizes[table][0])
     assert (len(tables), sum(count for count, _ in sizes.values())) == (20, 2649)
-    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 325_339)), "as the docstring says"
+    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 333_403)), "as the docstring says"
     assert (longest, sizes[longest][0]) == ("U.S. Meats Supply and Use", 280)
     for table, records in tables.items():
         assert "note" not in json.loads(cap_result(records, cap)), f"{table} comes whole"

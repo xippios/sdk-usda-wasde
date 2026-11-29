@@ -89,13 +89,16 @@ narrative.data[1][:6]  # "WHEAT:"
 
 `get_data` answers one record per value of a month's tables, pages 8 to 37 of the
 release's XML, complete in itself (`WasdeRecord`; sdk-core ADR-0060, decision 7): the
-report's number and month, the table's title, the commodity, the region, the market year
-with its status, the forecast month, the row label with its class and statistic, the
-unit, `value` as printed (`"10.45 *"`) with `value_number` beside it (`10.45`), and the
-footnotes with their texts. Each label stands as printed and beside it its `_label`, the
-text with its line breaks, runs of spaces and footnote marks left out, which the
-filters `commodity`, `region` and `table` compare. Where the XML names the commodity or
-the region only in the table's title, the record reads it there; on pages 12 to 15, whose
+page's title (`" WASDE - 676 - 12"`) with the report's number beside it
+(`page_title_number`, `676`), the report's month, the table's title, the commodity, the
+region, the market year with its status, the forecast month, the row label with its class
+and statistic, the unit, `value` as printed (`"10.45 *"`) with `value_number` beside it
+(`10.45`), and the footnotes with their texts. Each label stands as printed and beside it
+its `_label`, the text with its line breaks, runs of spaces and footnote marks left out,
+which the filters `commodity`, `region` and `table` compare; a market year's leaves its
+status out too (`"2025/26"` for `"2025/26 (Est.) "`). Where the XML names the commodity or
+the region only in the table's title, the record reads it there, and `commodity_source`
+and `region_source` say `title`; on pages 12 to 15, whose
 XML names no table's commodity, it reads the block title of the same release's XLS, or
 where the XLS cannot be read a fixed table of the report's layout, and
 `commodity_source` says which: `title`, `xls` or `layout`. `unit` is what the file

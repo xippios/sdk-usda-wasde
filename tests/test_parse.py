@@ -4,7 +4,8 @@ Each sample is a verbatim cut of the October 2026 release's file that keeps whol
 (``tests/fixtures/files/README.md``), and the XLS sample the same release's workbook cut to
 six sheets. The tests assert the record's shape and the labels the file prints, never a
 size: the fields and their readings, where a commodity and a region come from, the fixed
-table of the layout against the XLS sample, the footnotes and their texts, the value with
+table of the layout against the block titles that ``docs/upstream/OBSERVED.md`` lists and
+against the XLS sample, the footnotes and their texts, the value with
 its number, the reliability records and their carried unit, and that every value
 attribute of a sample, and nothing else, gives a record. The refusals are tested on small
 XML texts written in the test, never on a fixture file.
@@ -47,6 +48,7 @@ VALUE_ATTRIBUTE = re.compile(
 )
 PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
 """The sample that holds each of pages 12 to 15."""
+OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
 
 
 def records(case: str, **kwargs: object) -> list[WasdeRecord]:
@@ -85,10 +87,14 @@ def test_every_value_attribute_and_nothing_else_gives_a_record(case: str) -> Non
     assert [record.value for record in records(case)] == texts
 
 
-def test_the_record_holds_no_page_and_no_matrix() -> None:
-    """Complete in itself, in the order of sdk-core ADR-0060, decision 7's record."""
+def test_the_record_holds_no_page_element_and_no_matrix() -> None:
+    """Complete in itself, in the order of sdk-core ADR-0060, decision 7's record: each
+    field under upstream's name with its text, a reading beside it under ``_number`` or
+    ``_label`` (conventions §3), and where a value was read from the table's title, its
+    ``_source``. ``page_title`` is the title the page prints, never its element's name."""
     assert list(WasdeRecord.model_fields) == [
-        "report_number",
+        "page_title",
+        "page_title_number",
         "report_month",
         "table",
         "table_label",
@@ -97,9 +103,9 @@ def test_the_record_holds_no_page_and_no_matrix() -> None:
         "commodity_source",
         "region",
         "region_label",
+        "region_source",
         "market_year",
         "market_year_label",
-        "market_year_status",
         "forecast_month",
         "attribute",
         "attribute_label",
@@ -118,7 +124,8 @@ def test_a_world_record_is_complete_in_itself() -> None:
     """Page 24's world rice, its year from the matrix's heading, its region's footnote."""
     first = records("sr11_sr24")[198]
     assert first.model_dump(exclude={"footnotes"}) == {
-        "report_number": 676,
+        "page_title": " WASDE - 676 - 24",
+        "page_title_number": 676,
         "report_month": "October 2026",
         "table": "World Rice Supply and Use  (Milled Basis)  1/",
         "table_label": "World Rice Supply and Use (Milled Basis)",
@@ -127,9 +134,9 @@ def test_a_world_record_is_complete_in_itself() -> None:
         "commodity_source": "title",
         "region": "World  3/",
         "region_label": "World",
+        "region_source": None,
         "market_year": "2024/25",
         "market_year_label": "2024/25",
-        "market_year_status": None,
         "forecast_month": None,
         "attribute": "Beginning\r\nStocks",
         "attribute_label": "Beginning Stocks",
@@ -167,24 +174,25 @@ def test_the_region_of_pages_8_to_10_is_the_matrix_heading() -> None:
 
 
 @pytest.mark.parametrize(
-    ("printed", "year", "status"),
+    ("printed", "year"),
     [
-        ("2024/25", "2024/25", None),
-        ("2025/26 Est.", "2025/26", "Est."),
-        ("2026/27 Proj.", "2026/27", "Proj."),
-        ("2025/26 (Est.) ", "2025/26", "Est."),
-        ("2026/27 (Proj.) ", "2026/27", "Proj."),
-        ("2027 Proj.", "2027", "Proj."),
+        ("2024/25", "2024/25"),
+        ("2025/26 Est.", "2025/26"),
+        ("2026/27 Proj.", "2026/27"),
+        ("2025/26 (Est.) ", "2025/26"),
+        ("2026/27 (Proj.) ", "2026/27"),
+        ("2027 Proj.", "2027"),
     ],
 )
-def test_a_market_year_is_read_with_its_status(printed: str, year: str, status: str | None) -> None:
+def test_a_market_year_s_label_leaves_its_status_out(printed: str, year: str) -> None:
+    """The status stands in ``market_year`` as printed, and the label is the year alone."""
     found = {
-        (record.market_year_label, record.market_year_status)
+        record.market_year_label
         for case in CASES
         for record in records(case)
         if record.market_year == printed
     }
-    assert found == {(year, status)}
+    assert found == {year}
 
 
 def test_the_year_of_the_world_pages_is_the_matrix_heading() -> None:
@@ -209,6 +217,21 @@ def test_a_commodity_the_title_names_says_title() -> None:
     assert {(r.commodity, r.region) for r in mexico} == {("Sugar", "Mexico")}
 
 
+def test_a_region_the_title_names_says_title() -> None:
+    """``U.S.`` and ``Mexico`` start their tables' titles; a region the path states, a
+    matrix's heading on pages 8 to 10 among them, has no source (conventions §3)."""
+    wheat = titled("sr11_sr24", "U.S. Wheat Supply and Use")
+    assert {(r.region, r.region_source) for r in wheat} == {("U.S.", "title")}
+    mexico = titled(
+        "sr09_sr16", "Mexico Sugar Supply and Use and High Fructose Corn Syrup Consumption"
+    )
+    assert {(r.region, r.region_source) for r in mexico} == {("Mexico", "title")}
+    rice = titled("sr11_sr24", "World Rice Supply and Use (Milled Basis)")
+    assert {r.region_source for r in rice} == {None}, "the rows' regions"
+    headed = [r for r in records("sr08_sr35_sr36") if r.table_label.startswith("World and U.S.")]
+    assert {r.region_source for r in headed} == {None}, "the matrices' headings"
+
+
 def test_a_commodity_the_path_states_has_no_source() -> None:
     meats = titled("sr31_sr32", "U.S. Meats Supply and Use")
     assert {r.commodity_source for r in meats} == {None}
@@ -225,7 +248,7 @@ def test_pages_12_to_15_read_the_xls_block_titles_by_position() -> None:
         ("LONG-GRAIN RICE", "xls"),
         ("MEDIUM & SHORT-GRAIN RICE", "xls"),
     ]
-    assert {r.region for r in rice} == {"U.S."}, "the title's region"
+    assert {(r.region, r.region_source) for r in rice} == {("U.S.", "title")}, "the title's"
 
 
 def test_without_the_xls_pages_12_to_15_read_the_layout() -> None:
@@ -239,6 +262,21 @@ def test_without_the_xls_pages_12_to_15_read_the_layout() -> None:
     assert records("sr14", block_titles={14: ["ONE", "TWO"]})[0].commodity_source == "layout", (
         "a sheet with another count of titles is not read"
     )
+
+
+def observed_block_titles() -> dict[str, tuple[str, ...]]:
+    """``OBSERVED.md``'s note "Block titles of pages 12 to 15": each page's title as read,
+    with the block titles its sheet prints, in order."""
+    text = OBSERVED.read_text(encoding="utf-8")
+    note = text.split("### Block titles of pages 12 to 15\n", 1)[1].split("\n### ", 1)[0]
+    rows = re.findall(r"^\| `Page 1[2-5]` \| ([^|]+) \| ([^|]+) \|$", note, re.MULTILINE)
+    return {label(title) or "": tuple(re.findall(r"`([^`]+)`", texts)) for title, texts in rows}
+
+
+def test_the_fixed_table_is_the_block_titles_observed_md_lists() -> None:
+    """Conventions §10: a value set written by hand, held against the document under
+    ``docs/upstream/`` that it was written from (sdk-core ADR-0061, decision 12)."""
+    assert observed_block_titles() == dict(LAYOUT)
 
 
 def test_the_fixed_table_is_the_xls_sample_s_block_titles() -> None:
@@ -394,8 +432,10 @@ def test_a_small_text_parses(tmp_path: Path) -> None:
         '<Cell cell_value1="1,5" FormatFiller3="x" /></m1_year_group>'
     )
     (record,) = parse_wasde_xml(xml_file(tmp_path, body))
-    assert (record.report_number, record.market_year, record.value) == (676, "2026", "1,5")
-    assert (record.commodity, record.commodity_source, record.region) == (None, None, None)
+    assert (record.page_title, record.page_title_number) == (" WASDE - 676 - 99", 676)
+    assert (record.market_year, record.value) == ("2026", "1,5")
+    assert (record.commodity, record.commodity_source) == (None, None)
+    assert (record.region, record.region_source) == (None, None)
 
 
 def test_an_unknown_attribute_is_refused_naming_it(tmp_path: Path) -> None:

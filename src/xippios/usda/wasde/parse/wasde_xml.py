@@ -50,8 +50,10 @@ where it states no market year, ``region_headerN``, which heads the matrices of 
 pages 18 to 30 with their year (``2025/26 Est.``), gives it. Beside each label stands its
 ``_label`` (``label``): line breaks and runs of spaces collapsed to one space, outer
 spaces dropped, and every mark left out, a mark being a word of ``N/``, ``/N`` or
-asterisks, or the asterisks that end a word. ``report_number`` is the report's number in
-``page_title`` (``" WASDE - 676 - 12"``).
+asterisks, or the asterisks that end a word; a market year's ``_label`` leaves its status,
+``Est.`` or ``Proj.``, out with its parentheses, which ``market_year`` keeps.
+``page_title`` stands as printed, and ``page_title_number`` beside it is the report's number,
+the first that it prints (``676`` for ``" WASDE - 676 - 12"``).
 
 **Titles, subtitles and footers.** A page's titles are its ``sub_report_title``,
 ``sub_report_title2`` and ``sub_report_title3``, those present, in that order; its
@@ -64,8 +66,8 @@ for two items, and page 37's one footer, on ``table4``, goes to its four tables.
 
 **A commodity or a region that the path does not state** (ADR-0060, decision 7, the one
 exception). Where the value's path states no region, the region that starts the table's
-title, ``U.S.``, ``Mexico`` or ``World`` (not ``World and U.S.``), is the record's region.
-Where it states no commodity:
+title, ``U.S.``, ``Mexico`` or ``World`` (not ``World and U.S.``), is the record's region,
+``region_source`` ``"title"``. Where it states no commodity:
 
 - on the four pages whose title names several commodities, the keys of ``LAYOUT``
   (pages 12 to 15), the Nth table's commodity is the Nth block title that the same
@@ -119,6 +121,7 @@ from xippios.usda.wasde._client import SOURCE
 from xippios.usda.wasde.models import (
     CommoditySource,
     FootnoteOn,
+    RegionSource,
     WasdeFootnote,
     WasdeRecord,
 )
@@ -144,8 +147,9 @@ Keyed by the page's title as read (``label``), each the commodities of the page'
 in their order, as the XLS's block titles print them; the count of each, two, three,
 three and three, is the guard: a page of one of these titles with another count of tables
 is refused. The maintainer decided this source on 2026-11-23 and again on 2026-11-27, for
-the record where the release's XLS cannot be read; the offline test holds it against the
-XLS sample and the live suite against the latest XLS (sdk-core ADR-0061, decision 12)."""
+the record where the release's XLS cannot be read; the offline tests hold it against the
+block titles that ``docs/upstream/OBSERVED.md`` lists and against the XLS sample, and the
+live suite against the latest XLS (sdk-core ADR-0061, decision 12)."""
 
 _DIMENSIONS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("commodity_header", re.compile(r"commodity_header\d+")),
@@ -253,7 +257,8 @@ class _Item:
 
     report: str
     element: str
-    report_number: int
+    page_title: str
+    page_title_number: int
     report_month: str
     table: str
     footer: str | None
@@ -306,15 +311,13 @@ def _number(text: str) -> Decimal | None:
     return parse_decimal(rest) if rest else None
 
 
-def _year(text: str | None) -> tuple[str | None, str | None]:
-    """A printed market year as read, and its status: ``"2025/26 (Est.) "`` gives both."""
+def _year(text: str | None) -> str | None:
+    """A printed market year as read, its status left out: ``"2025/26 (Est.) "`` reads 2025/26."""
     read = label(text)
     if read is None:
-        return None, None
+        return None
     status = _STATUS.fullmatch(read)
-    if status is None:
-        return read, None
-    return status.group("year"), status.group("status")
+    return read if status is None else status.group("year")
 
 
 def _footnotes(item: _Item, texts: Mapping[FootnoteOn, str | None]) -> list[WasdeFootnote]:
@@ -331,11 +334,11 @@ def _record(
     item: _Item, labels: Mapping[str, str], statistic: str | None, unit: str | None, value: str
 ) -> WasdeRecord:
     """One value's record from its item and the labels of its path."""
-    region = labels.get("region")
-    if region is None:
-        region = labels.get("commodity_header", item.region)
+    region = labels.get("region", labels.get("commodity_header"))
+    region_source: RegionSource | None = None
+    if region is None and item.region is not None:
+        region, region_source = item.region, "title"
     market_year = labels.get("market_year", labels.get("region_header"))
-    year, status = _year(market_year)
     commodity = labels.get("commodity")
     source: CommoditySource | None = None
     if commodity is None and item.commodity is not None:
@@ -351,7 +354,8 @@ def _record(
         "value": value,
     }
     return WasdeRecord(
-        report_number=item.report_number,
+        page_title=item.page_title,
+        page_title_number=item.page_title_number,
         report_month=item.report_month,
         table=item.table,
         table_label=label(item.table) or "",
@@ -360,9 +364,9 @@ def _record(
         commodity_source=source,
         region=region,
         region_label=label(region),
+        region_source=region_source,
         market_year=market_year,
-        market_year_label=year,
-        market_year_status=status,
+        market_year_label=_year(market_year),
         forecast_month=labels.get("forecast_month"),
         attribute=labels.get("attribute"),
         attribute_label=label(labels.get("attribute")),
@@ -497,7 +501,8 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
             _Item(
                 report=name,
                 element=child.tag,
-                report_number=int(numbers.group(1)),
+                page_title=attributes["page_title"],
+                page_title_number=int(numbers.group(1)),
                 report_month=attributes["Report_Month"],
                 table=table,
                 footer=footnotes[index],

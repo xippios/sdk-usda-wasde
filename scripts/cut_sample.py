@@ -26,13 +26,20 @@ Each sample's provenance row for ``tests/fixtures/files/README.md`` is printed: 
 id, the URL, the bytes and sha256 of the whole file, what was kept and the UTC time it was
 fetched.
 
-One run downloads the file once: the release's catalog entry by xippios-usda-esmis's
-``get_release`` task (one request, up to 4 attempts with esmis's retries), whose files
-``Release.release_files()`` reads, then the first of its files in the format, the one
-esmis's ``download_release_file`` picks, with one GET by core's ``send_once`` through this
-package's client, sent once and never retried, as core's recorder sends it (one request,
-the whole file). The script imports xippios-usda-esmis's tasks alone, nothing private of it
-(sdk-core ADR-0021; https://github.com/xippios/sdk-usda-wasde/issues/29).
+One run downloads the file once, the first of the release's files in the format, 2
+requests without a key. A run without ``--fixture`` reaches ESMIS through
+xippios-usda-esmis's tasks alone (conventions §2; sdk-core ADR-0021): its
+``download_release_file`` reads the release and the file, at most 8 attempts with the 4
+that esmis's client gives each. A run with ``--fixture`` reads the release by esmis's
+``get_release`` (at most 4 attempts), whose files ``Release.release_files()`` reads, and
+sends the file's GET by core's ``send_once`` through this package's client, once and never
+retried, as core's recorder sends it: the fixture records that exchange, which esmis's
+``download_release_file`` writes to a file and returns none of. That one GET is the one
+request that a script fetching a release's file sends to ESMIS's host through this
+package's client, which ``CLAUDE.md`` states; the snapshot's two pages of that host are
+core's refresh frame's (``scripts/refresh_upstream.py``). The script imports
+xippios-usda-esmis's tasks alone, nothing private of it
+(https://github.com/xippios/sdk-usda-wasde/issues/29).
 
 ``--fixture <case>`` also writes the download's replay fixture,
 ``tests/fixtures/download_release_file/<file>_<ext>.json`` (``wasde1026_xml.json``), or the
@@ -71,6 +78,7 @@ import hashlib
 import io
 import re
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -79,7 +87,7 @@ from pathlib import Path
 import httpx
 import xlrd
 import xlwt
-from xippios.core import sync
+from xippios.core import InvalidRequestError, sync
 from xippios.core.testing import (
     Scrub,
     fixture_from_response,
@@ -128,6 +136,25 @@ class Page:
     lead: int
     start: int
     end: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Fetched:
+    """One file of a release, downloaded once.
+
+    Attributes:
+        url: The file's URL, as the release lists it.
+        content: The file's bytes.
+        fetched: When the file was complete, UTC, to the second.
+        response: The exchange of the file's GET, sent by core's ``send_once`` through this
+            package's client, where the run records the download's fixture; ``None`` where
+            esmis's ``download_release_file`` downloaded the file.
+    """
+
+    url: str
+    content: bytes
+    fetched: datetime
+    response: httpx.Response | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -246,8 +273,28 @@ def copy_sheets(content: bytes, names: Sequence[str]) -> Sample:
     )
 
 
-async def fetch(release_id: int, format: str) -> tuple[str, httpx.Response, datetime]:
-    """The release's first file in ``format``: its URL, the response and when it arrived."""
+async def fetch(release_id: int, format: str, *, record: bool) -> Fetched:
+    """The release's first file in ``format``, downloaded once.
+
+    Without ``record`` by esmis's ``download_release_file``, into a temporary directory that
+    is removed; with ``record`` by core's ``send_once`` through this package's client, so
+    that the fixture records the exchange, after esmis's ``get_release`` read the release.
+
+    Raises:
+        SystemExit: The release has no file in ``format``, or the GET answered no 200.
+    """
+    if not record:
+        with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-cut-") as directory:
+            dest = Path(directory) / f"release.{format}"
+            try:
+                answer = await esmis.download_release_file_async(
+                    release_id, dest=dest, format=format
+                )
+            except InvalidRequestError as error:
+                raise SystemExit(str(error)) from None
+            content = dest.read_bytes()
+        complete = answer.data.retrieved_at.astimezone(UTC).replace(microsecond=0)
+        return Fetched(str(answer.meta.request["url"]), content, complete, None)
     files = (await esmis.get_release_async(release_id)).data.release_files()
     chosen = next((file for file in files if file.format == format), None)
     if chosen is None:
@@ -257,7 +304,7 @@ async def fetch(release_id: int, format: str) -> tuple[str, httpx.Response, date
     fetched = datetime.now(UTC).replace(microsecond=0)
     if response.status_code != 200:
         raise SystemExit(f"GET {chosen.name} answered HTTP {response.status_code}")
-    return chosen.url, response, fetched
+    return Fetched(chosen.url, response.content, fetched, response)
 
 
 def write_download_fixture(
@@ -314,8 +361,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if bool(args.sheet) != (args.format == "xls"):
         parser.error("--sheet goes with --format xls, which needs it")
 
-    url, response, fetched = sync(fetch)(args.release, args.format)
-    content = response.content
+    downloaded = sync(fetch)(args.release, args.format, record=bool(args.fixture))
+    url, content, fetched = downloaded.url, downloaded.content, downloaded.fetched
     digest = hashlib.sha256(content).hexdigest()
     if args.sha256 and digest != args.sha256:
         raise SystemExit(f"the file's sha256 is {digest}, not {args.sha256}; nothing written")
@@ -344,9 +391,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         row = f"| `{KINDS[args.format]}/{file}` | {args.release} | {url} | {len(content)} "
         print(f"{row}| {digest} | {sample.kept} | {stamp} |")  # noqa: T201
     if args.fixture:
+        assert downloaded.response is not None, "a run with --fixture keeps the exchange"
         case = args.case or f"{stem}_{extension.lower()}"
         binary = args.format != "xml"
-        path = write_download_fixture(response, by_case[args.fixture].content, case, binary=binary)
+        body = by_case[args.fixture].content
+        path = write_download_fixture(downloaded.response, body, case, binary=binary)
         print(f"fixture: {path.relative_to(ROOT)} ({path.stat().st_size} bytes)")  # noqa: T201
     return 0
 

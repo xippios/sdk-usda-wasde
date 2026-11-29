@@ -13,10 +13,10 @@ this file.
 | | |
 | --- | --- |
 | Upstream | USDA WAOB World Agricultural Supply and Demand Estimates, https://www.usda.gov/oce/commodity/wasde |
-| API base URL | `https://esmis.nal.usda.gov`, ESMIS, which catalogs WASDE's releases and serves their files; this package's tasks reach it only through `xippios-usda-esmis`'s tasks, and its own client serves the scripts that fetch a release's file, `scripts/cut_sample.py` and `scripts/probe_releases.py` |
+| API base URL | `https://esmis.nal.usda.gov`, ESMIS, which catalogs WASDE's releases and serves their files; this package's tasks, and its scripts that fetch a release's file, reach it only through `xippios-usda-esmis`'s tasks (conventions §2; sdk-core ADR-0021), but for one request: where `scripts/cut_sample.py` records the download's fixture, it sends the file's GET through this package's own client by core's `send_once`, since core's recorder sends through the source's own client and returns the exchange, which esmis's `download_release_file` writes to a file and returns none of; the snapshot's two pages of that host, the publication page and its newest release's, are fetched by core's refresh frame through the client it builds (`scripts/refresh_upstream.py`; conventions §3) |
 | Documentation | https://esmis.nal.usda.gov/publication/world-agricultural-supply-and-demand-estimates and WAOB's pages under https://www.usda.gov/oce/commodity/wasde, snapshotted in `docs/upstream/` by `scripts/refresh_upstream.py` (`/refresh-upstream`); a page www.usda.gov refuses to automated requests is declared twice, at www.usda.gov by its status and at USDA's CDN origin, usda.azureedge.us, which keeps its file; no page names an OpenAPI or Swagger document; the file layouts, as observed, in `docs/upstream/OBSERVED.md`, each note with the release file or sample it was read from |
 | Credentials | none; the API is open |
-| Rate limit | 30 requests per minute, burst 1, esmis's self-imposed pace (upstream documents no limit; sdk-core ADR-0033), kept by `xippios-usda-esmis`'s client, through which every request of a task goes and which keeps its answers in core's response cache for 300 seconds; `_client.py` configures the same pace for the scripts' client; no hourly or daily quota documented |
+| Rate limit | 30 requests per minute, burst 1, esmis's self-imposed pace (upstream documents no limit; sdk-core ADR-0033), kept by `xippios-usda-esmis`'s client, through which every request of a task goes and which keeps its answers in core's response cache for 300 seconds; `_client.py` configures the same pace for that one request of `scripts/cut_sample.py`; no hourly or daily quota documented |
 | Write tools | no, this package is read-only |
 | Files | a release carries XML, XLS, TXT and PDF since 2016-10 (`docs/upstream/OBSERVED.md`); parsed in `parse/`, one module per file kind: the XML with the standard library's `xml.etree.ElementTree` (`parse/wasde_xml.py`); the XLS's narrative, sheet `WASDE Text`, with xlrd, a dependency (`parse/wasde_xls.py`), and the block titles of pages 12 to 15 in its page sheets (`read_block_titles`); the PDF's narrative pages with pypdf, a dependency, text only (`parse/wasde_pdf.py`; sdk-core ADR-0020 decision 4); the TXT is not read; the parser tests read the samples under `tests/fixtures/files/`, their provenance in its `README.md` (sdk-core ADR-0020) |
 | Depends on | `xippios-usda-esmis~=0.4.0`: the task layer and its models only, never `api/` or `_client`; this package's servers serve its own tasks, and an agent that wants a dependency's tools runs that package's server (sdk-core ADR-0021); used to list WASDE's releases in ESMIS's catalog and to download their files |
@@ -116,8 +116,11 @@ where it changes them.
   `value_number` beside it, `None` where the text holds no number
   (https://github.com/xippios/sdk-usda-wasde/issues/22). A table's footer is read into the
   record's `footnotes`: the table's note, then a `WasdeFootnote` for each mark that the
-  record's texts carry. No record names a page or a matrix of the file: `table` is the
-  table's title and `report_number` the report's number in `page_title`. A page's titles,
+  record's texts carry. No record names a page's element or a matrix of the file (`sr12`,
+  `matrix2`): `table` is the table's title, `page_title` the page's as printed and
+  `page_title_number` beside it the report's number that it prints first, and
+  `market_year_label` the year with its status, `Est.` or `Proj.`, left out, which
+  `market_year` keeps (conventions §3). A page's titles,
   subtitles and footers go to its report items in document order, one to all, N to N
   (pages 9, 11, 16, 31, 33, 37 checked). October 2026 prints 6543 values: 6513 numbers,
   six with the asterisks that page 17 explains, and 24 footnote marks on pages 26 and 27 in
@@ -128,21 +131,22 @@ where it changes them.
   refused (https://github.com/xippios/sdk-usda-wasde/issues/19).
 - **A commodity or a region that the path does not state** (ADR-0060, decision 7, its one
   exception). The region that starts the table's title, `U.S.`, `Mexico` or `World`, is
-  the record's region, and the commodity that the title names its commodity,
-  `commodity_source` `"title"`. On pages 12 to 15, whose titles name several commodities,
-  the Nth table's commodity is the Nth block title that the same release's XLS prints on
-  sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the oldest workbooks print
-  it in columns 1 to 4), `"xls"`, where the sheet prints as many as the page has tables;
-  else the Nth of `LAYOUT`, the fixed table of the report's layout keyed by the page's
-  title, `"layout"`, where the page has as many tables as it names, two, three, three and
-  three; a page with another count raises `ValidationError` (the maintainer's decision of
-  2026-11-27; https://github.com/xippios/sdk-core/issues/633 asks that the exception name
-  the fixed table). `get_data` downloads the XLS where its `table` and `region` keep a
-  record of those pages, `list_commodities` always, and `list_tables` and `list_regions`
-  never. An XLS that cannot be read leaves the layout's commodity, and `meta.request` names
-  `xls_url` only where a record reads the XLS. An offline test holds `LAYOUT` against the
-  XLS sample, and the live suite against the latest XLS each night (sdk-core ADR-0061,
-  decision 12).
+  the record's region, `region_source` `"title"`, and the commodity that the title names
+  its commodity, `commodity_source` `"title"`. On pages 12 to 15, whose titles name
+  several commodities, the Nth table's commodity is the Nth block title that the same
+  release's XLS prints on sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the
+  oldest workbooks print it in columns 1 to 4), `"xls"`, where the sheet prints as many as
+  the page has tables; else the Nth of `LAYOUT`, the fixed table of the report's layout
+  keyed by the page's title, `"layout"`, where the page has as many tables as it names,
+  two, three, three and three; a page with another count raises `ValidationError`
+  (sdk-core ADR-0060, decision 7, amendment 2026-11-29, which names the fixed table; the
+  maintainer's decision of 2026-11-27). `get_data` downloads the XLS where its `table` and
+  `region` keep a record of those pages, `list_commodities` always, and `list_tables` and
+  `list_regions` never. An XLS that cannot be read leaves the layout's commodity, and
+  `meta.request` names `xls_url` only where a record reads the XLS. Offline tests hold
+  `LAYOUT` against the block titles that `docs/upstream/OBSERVED.md` lists and against the
+  XLS sample, and the live suite against the latest XLS each night (conventions §10;
+  sdk-core ADR-0061, decision 12).
 - **Units.** `unit` carries only what the file states for the row or the page
   (https://github.com/xippios/sdk-usda-wasde/pull/3). On the reliability pages `average`,
   `smallest` and `largest` take the nearest `commodity_label` attribute of their table at
@@ -169,8 +173,8 @@ where it changes them.
   table of a month whole, so one answer may pass 500,000 bytes. The measure is of the three
   files that `docs/upstream/OBSERVED.md` records as read whole, 2020-10, 2024-12 and
   2025-05: of their 34 tables the largest and the longest is `World Cotton Supply and Use`,
-  whose title heads pages 26 and 27, 588 records of at most 508,255 bytes, with room for
-  one more region of 28 records; the nine samples' largest, page 35's, is 325,339 bytes.
+  whose title heads pages 26 and 27, 588 records of at most 525,895 bytes, with room for
+  one more region of 28 records; the nine samples' largest, page 35's, is 333,403 bytes.
   The files are not committed, so `tests/test_tasks.py` holds the rows against
   `OBSERVED.md`'s count of the pages' values and the bytes as measured. It is unpaged,
   since a continuation would run the task again and download the month's file again

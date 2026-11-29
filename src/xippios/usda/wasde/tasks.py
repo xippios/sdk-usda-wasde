@@ -37,7 +37,8 @@ What every task follows:
   ``search`` the rows where its text occurs, ignoring case (core's ``matches``).
 - Each call downloads its files into a temporary directory, which it removes, and keeps no
   file between calls. Each task's description states the most requests that one call
-  sends, each tried up to 4 times (conventions §8).
+  sends and, at the 4 attempts that esmis's client gives each, the most it can spend
+  (conventions §8).
 - A task that reads a file answers ``meta.endpoint`` the file's name as ESMIS catalogs it
   (``"wasde1026.xml"``), ``meta.vintage`` the ESMIS release id (``"796099"``; sdk-core
   ADR-0060, decision 8), ``meta.published_at`` the release time as ESMIS prints it with
@@ -104,9 +105,9 @@ BULK_TASKS: frozenset[str] = frozenset()
 # (ADR-0038, decision 4), by the maintainer's decision on the review of the cap: measured on
 # the three files that docs/upstream/OBSERVED.md records as read whole, 2020-10, 2024-12 and
 # 2025-05, the largest and the longest of their 34 tables is World Cotton Supply and Use,
-# pages 26 and 27 under one title, 588 records of at most 508,255 bytes, so 640 rows, room
+# pages 26 and 27 under one title, 588 records of at most 525,895 bytes, so 640 rows, room
 # for one more region of 28 records, and 655,360 bytes, ten times the default and more than
-# a quarter above that, hold it; the nine samples' largest, page 35's, is 325,339 bytes
+# a fifth above that, hold it; the nine samples' largest, page 35's, is 333,403 bytes
 # (tests/test_tasks.py). An answer may pass 500,000 bytes. It is unpaged: a continuation
 # would run the task again and download the month's file again (sdk-core ADR-0061,
 # decision 9). Its note names the filters and the tools that list them (ADR-0038, decisions
@@ -269,8 +270,14 @@ def _meta(
     release: Release,
     request: dict[str, object],
     *read: ResultMeta,
+    xls_url: str | None = None,
 ) -> ResultMeta:
-    """The meta of a task that reads a release's file, dated by its oldest read (§4)."""
+    """The meta of a task that reads a release's file, dated by its oldest read (§4).
+
+    ``request`` is what the caller gave, with the release id, the file's URL and, where a
+    record read its commodity from the XLS, ``xls_url``, built whole by ``ResultMeta``, so
+    that its drop of a top-level ``None`` and its redaction reach every key (conventions §4).
+    """
     return ResultMeta(
         source=SOURCE,
         endpoint=downloaded.meta.endpoint,
@@ -279,9 +286,10 @@ def _meta(
         published_at_naive=downloaded.meta.published_at_naive,
         vintage=release.id,
         request={
-            **{name: value for name, value in request.items() if value is not None},
+            **request,
             "release_id": int(release.id),
             "url": downloaded.meta.request["url"],
+            "xls_url": xls_url,
         },
     )
 
@@ -337,10 +345,7 @@ async def _read(
                 if any(record.commodity_source == "xls" for record in records):
                     xls_url = str(workbook.meta.request["url"])
                     read.append(workbook.meta)
-    meta = _meta(downloaded, release, request, *read)
-    if xls_url is not None:
-        meta.request["xls_url"] = xls_url
-    return Result(data=records, meta=meta)
+    return Result(data=records, meta=_meta(downloaded, release, request, *read, xls_url=xls_url))
 
 
 def _parsed[T](downloaded: Result[Downloaded], release: Release, parse: Callable[[], T]) -> T:
@@ -379,14 +384,14 @@ async def get_data_async(
     """Every value of a month's WASDE tables, one record each, complete in itself.
 
     Read from the release's XML, pages 8 to 37: 6543 values for October 2026. A record
-    holds the report's number and month, the table, commodity, region, market year with
-    its status, forecast month, row label, class, statistic, unit, the value as printed
+    holds the page's title with the report's number, the month, table, commodity, region,
+    market year, forecast month, row label, class, statistic, unit, the value as printed
     with its number, its footnotes, each label beside its ``_label``. On pages 12 to 15
     the commodity is the block title of the release's XLS, else the report's layout
     (``commodity_source``). After the fetch, the filters keep the records whose
-    ``_label`` equals them. Requests, each tried up to 4 times: the pages of ESMIS's list
-    from the newest to one past the month, 25 releases a page (2 for the last two years),
-    at most 24, the release, the XML, and the XLS for pages 12 to 15: 27 at most. A month
+    ``_label`` equals them. Requests: the pages of ESMIS's list from the newest to one past
+    the month, 25 releases a page (2 for the last two years), at most 24, the release, the
+    XML, and the XLS for pages 12 to 15: 27 at most, 108 with 4 attempts each. A month
     before July 2010 raises ``InvalidRequestError`` before anything is sent; a past month
     without a WASDE gives the empty list and a note, a later one ``NotFoundError``.
 
@@ -432,11 +437,11 @@ async def list_tables_async(
     """The tables of a month's WASDE release, their titles as printed and as read.
 
     One row per distinct title of the month's records in the order of the file, read from
-    the release's XML: 35 for October 2026, from ``"World and U.S. Supply and Use for
+    the release's XML: 34 for October 2026, from ``"World and U.S. Supply and Use for
     Grains  1/"`` to the reliability tables. A row's ``table_label`` is what ``get_data``'s
-    ``table`` compares. Requests, each tried up to 4 times: the pages of ESMIS's list from
-    the newest to one past the month, 25 releases a page (2 for the last two years), at most
-    24, then the release and the XML: 26 at most. A month before July 2010 raises
+    ``table`` compares. Requests: the pages of ESMIS's list from the newest to one past the
+    month, 25 releases a page (2 for the last two years), at most 24, then the release and
+    the XML: 26 at most, 104 with 4 attempts each. A month before July 2010 raises
     ``InvalidRequestError`` before anything is sent, a past month without a WASDE answers
     the empty list with a note, and a month after the latest raises ``NotFoundError``.
 
@@ -474,10 +479,10 @@ async def list_commodities_async(
     file, read from the release's XML, and for pages 12 to 15 the block titles of its XLS
     (``commodity_source`` ``"xls"``, else ``"layout"``): ``"CORN"`` is page 12's U.S. corn,
     ``"Corn"`` the world corn pages. A row's ``commodity_label`` is what ``get_data``'s
-    ``commodity`` compares, and its ``tables`` the tables that print it. Requests, each tried
-    up to 4 times: the pages of ESMIS's list from the newest to one past the month, 25
-    releases a page (2 for the last two years), at most 24, the release, the XML and the
-    XLS: 27 at most. A month before July 2010 raises ``InvalidRequestError`` before
+    ``commodity`` compares, and its ``tables`` the tables that print it. Requests: the pages
+    of ESMIS's list from the newest to one past the month, 25 releases a page (2 for the
+    last two years), at most 24, the release, the XML and the XLS: 27 at most, 108 with 4
+    attempts each. A month before July 2010 raises ``InvalidRequestError`` before
     anything is sent, a past month without a WASDE answers the empty list with a note, and
     a month after the latest raises ``NotFoundError``.
 
@@ -525,9 +530,9 @@ async def list_regions_async(
     read from the release's XML, so a region printed with several indents or marks has a
     row for each: ``"World"``, ``"World  2/"`` and ``"World  3/"`` all read ``"World"``. A
     row's ``region_label`` is what ``get_data``'s ``region`` compares, and its ``tables``
-    the tables that print it. Requests, each tried up to 4 times: the pages of ESMIS's list
-    from the newest to one past the month, 25 releases a page (2 for the last two years), at
-    most 24, then the release and the XML: 26 at most. A month before July 2010
+    the tables that print it. Requests: the pages of ESMIS's list from the newest to one
+    past the month, 25 releases a page (2 for the last two years), at most 24, then the
+    release and the XML: 26 at most, 104 with 4 attempts each. A month before July 2010
     raises ``InvalidRequestError`` before anything is sent, a past month without a WASDE
     answers the empty list with a note, and a month after the latest ``NotFoundError``.
 
@@ -564,9 +569,9 @@ async def list_releases_async(
     """WASDE's releases in ESMIS, newest first, each with its id, release time and files.
 
     Read through xippios-usda-esmis's ``list_releases`` for ``"wasde"``
-    (``esmis_api_release_findByIdentifier``). Requests, each tried up to 4 times: one per
-    page of 25 releases, from the newest to the first whose newest release is dated before
-    ``since``, at most 24, which reach back to about 1982. ``since`` and ``until`` keep the
+    (``esmis_api_release_findByIdentifier``). Requests: one per page of 25 releases, from
+    the newest to the first whose newest release is dated before ``since``, at most 24, 96
+    with 4 attempts each, which reach back to about 1982. ``since`` and ``until`` keep the
     releases whose printed release date lies between them, both included. Without ``since``
     the call is refused with ``InvalidRequestError`` after its first request, since the
     704 releases of 2026-11-27 fill 29 pages: bound it with ``since``. A file name ending in
@@ -654,10 +659,10 @@ async def get_report_text_async(year: int, month: int) -> Result[list[str]]:
     release without an XLS, or whose XLS holds no such sheet or no text in it while it has
     a PDF, is read from its PDF: one string a page before the one headed Interagency
     Commodity Estimates Committees, as pypdf extracts it; no figure comes from a PDF. The
-    release read is the month's latest with an XLS or a PDF. Requests, each tried up to
-    4 times: the pages of ESMIS's list from the newest to one past the month, 25 releases a
-    page (2 for the last two years), at most 24, back to about 1982, the release, the file,
-    and the PDF after such an XLS: 27 at most. A past month without a WASDE
+    release read is the month's latest with an XLS or a PDF. Requests: the pages of ESMIS's
+    list from the newest to one past the month, 25 releases a page (2 for the last two
+    years), at most 24, back to about 1982, the release, the file, and the PDF after such an
+    XLS: 27 at most, 108 with 4 attempts each. A past month without a WASDE
     gives the empty list and a note; a later one, or one whose releases hold neither file,
     ``NotFoundError``; one before about 1982 ``InvalidRequestError``.
 

@@ -7,14 +7,15 @@ and ``parse_wasde_xls``, and prints one line a file: the month, the file and the
 records or the refusal. Its findings stand in ``docs/upstream/OBSERVED.md``, dated; the
 parser of each older layout is https://github.com/xippios/sdk-usda-wasde/issues/19.
 
-Requests, counted from this code: for each of the eight files, the release
-(``GET /api/v1/release/findById/<id>``) and the file, 2 each, 16 in all, without a key,
-sent once each through a client of this package's configuration with retries off
-(``RetryPolicy(max_attempts=1)``), at ESMIS's pace of 30 a minute. The run stops at the
-first request that fails, and is not sent again. ``--keep DIR`` keeps each file with a
-line of ``manifest.tsv`` (the release, the URL, the bytes, the sha256 and the UTC time it
-was complete); ``--from DIR`` reads the kept files again without a request. Run from the
-repository root::
+Requests, counted from this code: for each of the eight files, xippios-usda-esmis's
+``download_release_file`` reads the release (``GET /api/v1/release/findById/<id>``) and
+the file, 2 each, 16 in all, without a key, at most 64 with the 4 attempts that esmis's
+client gives each, at its pace of 30 a minute: the script reaches ESMIS through its
+dependency's tasks alone (conventions §2; sdk-core ADR-0021), and no esmis task sends a
+request once. The run stops at the first file whose download fails, and is not sent
+again. ``--keep DIR`` keeps each file with a line of ``manifest.tsv`` (the release, the
+file's name, the URL, the bytes, the sha256 and the UTC time it was complete); ``--from
+DIR`` reads the kept files again without a request. Run from the repository root::
 
     uv run python scripts/probe_releases.py --keep .local/probe
     uv run python scripts/probe_releases.py --from .local/probe
@@ -26,14 +27,12 @@ import hashlib
 import sys
 from collections import Counter
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC
 from pathlib import Path
 
-from pydantic import TypeAdapter
-from xippios.core import AsyncClient, RetryPolicy, XippiosError, sync
-from xippios.usda.esmis.models import ReleaseResults
+from xippios.core import RetryPolicy, XippiosError, sync
+from xippios.usda.esmis import tasks as esmis
 
-from xippios.usda.wasde._client import config
 from xippios.usda.wasde.parse.wasde_xls import parse_wasde_xls, read_block_titles
 from xippios.usda.wasde.parse.wasde_xml import parse_wasde_xml
 
@@ -72,28 +71,31 @@ PROBES = (
 REQUESTS = 2 * len(PROBES)
 """The requests one run sends: the release and the file for each probe."""
 
+ATTEMPTS = RetryPolicy().max_attempts
+"""The attempts esmis's client gives each request, core's default ``RetryPolicy``: 4."""
+
 
 def _file(probe: Probe) -> str:
     """The name a kept file goes under: the release, then the format."""
     return f"{probe.release}_{probe.format}.{probe.format}"
 
 
-async def _fetch(probe: Probe, directory: Path, client: AsyncClient) -> str:
-    """The release's file, written to ``directory``; its manifest line."""
-    answer = await client.request("GET", f"/api/v1/release/findById/{probe.release}")
-    (release,) = TypeAdapter(ReleaseResults).validate_python(answer.json()).results
-    files = release.release_files()
-    chosen = next(
-        file
-        for file in files
-        if file.format == probe.format and (probe.name is None or file.name == probe.name)
-    )
+async def _fetch(probe: Probe, directory: Path) -> str:
+    """The release's file, written to ``directory`` by esmis's download; its manifest line.
+
+    The file of the probe's format, the one its ``name`` names where given, as esmis's
+    ``download_release_file`` chooses it after reading the release.
+    """
     dest = directory / _file(probe)
-    await client.download(chosen.url, dest)
-    complete = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    answer = await esmis.download_release_file_async(
+        probe.release, dest=dest, format=probe.format, name=probe.name
+    )
+    complete = answer.data.retrieved_at.astimezone(UTC).replace(microsecond=0)
+    stamp = complete.isoformat().replace("+00:00", "Z")
     content = dest.read_bytes()
     digest = hashlib.sha256(content).hexdigest()
-    return f"{probe.release}\t{chosen.name}\t{chosen.url}\t{len(content)}\t{digest}\t{complete}"
+    url = answer.meta.request["url"]
+    return f"{probe.release}\t{answer.meta.endpoint}\t{url}\t{len(content)}\t{digest}\t{stamp}"
 
 
 def _read(probe: Probe, path: Path) -> str:
@@ -119,11 +121,10 @@ async def _fetch_all(directory: Path) -> tuple[list[str], str | None]:
 
     The manifest's lines, and the refusal that stopped the run, if one did.
     """
-    client = AsyncClient(dataclasses.replace(config, retry=RetryPolicy(max_attempts=1)))
     lines: list[str] = []
     for probe in PROBES:
         try:
-            lines.append(await _fetch(probe, directory, client))
+            lines.append(await _fetch(probe, directory))
         except XippiosError as error:
             return lines, f"stopped at release {probe.release}: {type(error).__name__}: {error}"
     return lines, None
@@ -139,7 +140,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     directory: Path = args.keep or args.source
     if args.keep:
         directory.mkdir(parents=True, exist_ok=True)
-        print(f"sending {REQUESTS} requests, each once")  # noqa: T201
+        sending = f"sending {REQUESTS} requests, at most {REQUESTS * ATTEMPTS} attempts"
+        print(f"{sending} with esmis's retries")  # noqa: T201
         lines, stopped = sync(_fetch_all)(directory)
         (directory / "manifest.tsv").write_text("".join(f"{line}\n" for line in lines))
         if stopped:
