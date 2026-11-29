@@ -34,7 +34,9 @@ import httpx
 import pytest
 import respx
 from pydantic import TypeAdapter
+from pydantic_core import to_jsonable_python
 from xippios.core import InvalidRequestError, NotFoundError, ValidationError
+from xippios.core.mcp import cap_result
 from xippios.core.pagination import fetch_pages
 from xippios.core.testing import (
     ReplayFixture,
@@ -123,7 +125,7 @@ def test_the_package_answers_six_tasks_and_no_bulk_one() -> None:
         "list_tables",
     ]
     assert not tasks.BULK_TASKS
-    assert dict(tasks.MCP_CAPS) == {}
+    assert set(tasks.MCP_CAPS) == {"get_data"}, "get_data's cap alone; the rest keep core's"
 
 
 def test_the_tasks_take_year_and_month_first_and_the_rest_by_keyword() -> None:
@@ -152,6 +154,20 @@ def test_a_tool_s_description_stays_under_1000_characters(name: str) -> None:
     description = (inspect.getdoc(getattr(tasks, name)) or "").split("Args:")[0].strip()
     assert len(description) < 1000
     assert "Requests" in description, "each states the most requests one call spends"
+
+
+def test_the_descriptions_say_where_the_package_filters_and_reads_the_pdf() -> None:
+    """``get_data``'s filters act after the fetch (sdk-core ADR-0061, decision 2), and
+    ``get_report_text`` reads the PDF where the XLS has no sheet ``WASDE Text`` or no text in
+    it, as the README's scope and the module docstring say."""
+
+    def described(task: Callable[..., Any]) -> str:
+        return " ".join((inspect.getdoc(task) or "").split("Args:")[0].split())
+
+    assert "After the fetch, the filters keep the records" in described(tasks.get_data)
+    assert "holds no such sheet or no text in it while it has a PDF" in described(
+        tasks.get_report_text
+    )
 
 
 MOST_BESIDE_THE_WALK = {
@@ -347,6 +363,93 @@ def test_get_data_s_filters_compare_the_labels(
         **({"xls_url": XLS} if xls_read else {}),
     }
     assert sent_urls(xls) == ([XLS] if xls_read else [])
+
+
+LARGEST_TABLE = "Reliability of October Projections"
+"""The largest table of the samples by the bytes of its records, page 35 of October 2026."""
+
+
+def sample_tables() -> dict[str, list[Any]]:
+    """The records of the nine XML samples by ``table_label``, the XLS sample's block titles
+    read, as ``get_data`` reads a month and its ``table`` keeps one table."""
+    titles = read_block_titles(XLS_SAMPLE)
+    tables: dict[str, list[Any]] = {}
+    for sample in sorted((FILES / "wasde_xml").glob("*.xml")):
+        for record in parse_wasde_xml(sample, block_titles=titles):
+            tables.setdefault(record.table_label, []).append(record)
+    return tables
+
+
+def compact_bytes(records: list[Any]) -> int:
+    """The bytes of the records' compact JSON text in UTF-8, as core's cap counts them."""
+    text = json.dumps(to_jsonable_python(records), ensure_ascii=False, separators=(",", ":"))
+    return len(text.encode("utf-8"))
+
+
+def test_get_data_has_an_unpaged_cap_that_names_its_filters() -> None:
+    """A cap of its own, unpaged, since a continuation would run the task again and download
+    the month's file again (conventions §8; sdk-core ADR-0061, decision 9), and a note that
+    names the filters and the tools that list their values (sdk-core ADR-0038, decision 2)."""
+    cap = tasks.MCP_CAPS["get_data"]
+    assert (cap.max_rows, cap.max_bytes) == (400, 393_216)
+    assert (cap.paged, cap.keep) == (False, "first")
+    assert cap.note is not None
+    for named in (
+        "table",
+        "commodity",
+        "region",
+        "_label",
+        "usda_wasde_list_tables",
+        "usda_wasde_list_commodities",
+        "usda_wasde_list_regions",
+    ):
+        assert named in cap.note, named
+
+
+def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
+    """The measure the cap is set from: every table of the nine samples of October 2026,
+    pages 8, 9, 11 to 17, 24, 31, 32 and 34 to 37, by its records and their bytes. The
+    largest by bytes is page 35's, 252 records of 325,339 bytes, and the longest
+    ``U.S. Meats Supply and Use``, 280 records, so 393,216 bytes, six times core's default,
+    and 400 rows hold each whole with room for a month that prints more rows (sdk-core
+    ADR-0038, decision 4)."""
+    cap = tasks.MCP_CAPS["get_data"]
+    tables = sample_tables()
+    sizes = {table: (len(records), compact_bytes(records)) for table, records in tables.items()}
+    largest = max(sizes, key=lambda table: sizes[table][1])
+    longest = max(sizes, key=lambda table: sizes[table][0])
+    assert (len(tables), sum(count for count, _ in sizes.values())) == (20, 2649)
+    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 325_339)), "as the docstring says"
+    assert (longest, sizes[longest][0]) == ("U.S. Meats Supply and Use", 280)
+    for table, records in tables.items():
+        assert "note" not in json.loads(cap_result(records, cap)), f"{table} comes whole"
+
+
+@pytest.mark.anyio
+async def test_get_data_answers_the_largest_table_whole_over_mcp(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Page 35's table, over core's default of 64 KB, comes whole through the server."""
+    replay_october(replay_fixture, "wasde1026_xml")
+    arguments = {"year": 2026, "month": 10, "table": LARGEST_TABLE}
+    payload = await mcp_call(server, "usda_wasde_get_data", arguments)
+    assert "note" not in payload, payload.get("note")
+    assert len(payload["data"]) == 252
+    assert {row["table_label"] for row in payload["data"]} == {LARGEST_TABLE}
+
+
+@pytest.mark.anyio
+async def test_get_data_s_cut_answer_names_its_filters(replay_fixture: ReplayFixture) -> None:
+    """A month unfiltered is cut, and its note names the filters, with no offset to continue:
+    the replayed sample's 580 records of pages 8, 35 and 36 pass the byte bound."""
+    replay_october(replay_fixture, "wasde1026_xml")
+    payload = await mcp_call(server, "usda_wasde_get_data", {"year": 2026, "month": 10})
+    cap = tasks.MCP_CAPS["get_data"]
+    shown = len(payload["data"])
+    assert 0 < shown < 580
+    counts = f"showing {shown} of 580 rows (cap: {cap.max_rows} rows or {cap.max_bytes} bytes)"
+    assert payload["note"] == f"{counts}; {cap.note}"
+    assert "offset" not in payload["note"]
 
 
 @pytest.mark.parametrize(
