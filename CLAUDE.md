@@ -74,179 +74,148 @@ where it changes them.
 
 ## USDA WAOB World Agricultural Supply and Demand Estimates specifics
 
-- **Releases.** WASDE is the ESMIS publication `"wasde"`: 703 releases on 2026-10-28, from
-  1973-09-17, the newest first, 25 a page. `list_releases` and `get_latest_release`
-  re-shape esmis's tasks into `Release` (`UpstreamModel.project`: id and time copied,
-  files, revision and month parsed from esmis's fields) and keep esmis's `meta.endpoint`
-  (`esmis_api_release_findByIdentifier`), `meta.total` and printed release time
-  (`published_at` with `+0000` dropped, `published_at_naive`; sdk-core ADR-0041). A month
-  is `"YYYY-MM"`, the printed date's. Since 2024-12 a reposted month is one release whose
-  files carry `v2` (`wasde0626v2.xml`; `Release.revision`) and the original is not
+- **Releases.** WASDE is the ESMIS publication `"wasde"`: 704 releases on 2026-11-27, from
+  1973-09-17, the newest first, 25 a page, 29 pages. `list_releases` re-shapes esmis's
+  releases into `Release` (`UpstreamModel.project`: `id` and `release_datetime` copied,
+  `files` as esmis's `release_files()` reads them) and keeps esmis's `meta.endpoint`
+  (`esmis_api_release_findByIdentifier`) and `meta.total`. The month and the revision that
+  0.2.0 parsed onto a release left in 0.3.0, since a value that upstream's record does not
+  state stands in the envelope (sdk-core ADR-0060, decision 8). xippios-usda-esmis's walk
+  reads at most 24 pages, back to about 1982, so `list_releases` without `since` is refused
+  after its first page, in this package's words, which name no `page`.
+- **A month's release** (`_releases`, `_carrying`). A task that reads a month walks esmis's
+  list from the newest page to the first whose newest release is dated before the month,
+  and reads the month's latest release by its printed date that carries the file kind: in
+  2010-12 and 2014-01 a later release carries a TXT or an ASC only and the month answers
+  the earlier one's XML. A month is the printed date's. Since 2024-12 a reposted month is
+  one release whose files carry `v2` (`wasde0626v2.xml`) and the original is not
   catalogued, so such a month answers its revision. Release 95621 (2013-08) lists the
   original's XML, `ORIGwasde-08-12-2013.xml`, before the revision's,
   `wasde-08-12-2013.xml`, and esmis's `download_release_file`, given a format alone, takes
-  the first file of that format, so `get_release("2013-08")` reads the original
-  (https://github.com/xippios/sdk-usda-wasde/issues/20 asks for the revision);
-  2013-07 (95622) lists `R1` and `ORIG` PDF and XLS files beside one XML without a
-  prefix. `get_release(month)` takes the month's latest release that carries an XML
-  file (https://github.com/xippios/sdk-usda-wasde/pull/3): in
-  2010-12 and 2014-01 a later release carries a TXT or an ASC only and the month answers
-  the earlier one's XML; a month whose releases carry none (every month before 2010-07)
-  is refused, naming their formats and the first release with one (2010-07-09, release
-  95659).
+  the first file of that format, so `get_data(2013, 8)` takes the original, which the
+  reader refuses today (`docs/upstream/OBSERVED.md`, "Older and revised files";
+  https://github.com/xippios/sdk-usda-wasde/issues/20 asks for the revision); 2013-07
+  (95622) lists `R1` and `ORIG` PDF and XLS files beside one XML without a prefix.
+  `get_data` and the three lists refuse a month before July 2010 before anything is sent,
+  since the first XML is that of 2010-07-09, release 95659 (`FIRST_XML`;
+  https://github.com/xippios/sdk-usda-wasde/issues/31). A past month without a WASDE
+  (2013-10, 2019-01 and 2025-10 since July 2010) answers the empty list with a note in
+  `meta.notes` and no `vintage`, and a month after the latest release raises
+  `NotFoundError` naming it, the first row of ESMIS's first page, which esmis's cache
+  answers (https://github.com/xippios/sdk-usda-esr/issues/88).
 - **The XML** (`parse/wasde_xml.py`, its docstring the rules). One generic walker sorts
   every attribute into a dimension, a value, a unit, layout text or a page attribute; any
-  other raises `ValidationError` naming the page, element and attribute. A field is the
-  attribute's name with the matrix index removed (`m1_commodity1` is `commodity`;
-  page 11's class columns `attribute_group2` give `attribute_group`), labels as printed,
-  with three exceptions (https://github.com/xippios/sdk-usda-wasde/pull/3): the page's and the table's
-  names are kept on the
-  record under names of their own, as conventions §3 keeps sheet and table names
-  (`report` holds `Name`, `table` the `sub_report_title`, `sub_report_title2` or
-  `sub_report_title3`, `matrix` the report item's element name); a dimension the pages
-  spell several ways is folded into one field (`attr_desc` into `attribute`,
-  `wb_forecast_month_desc` into `forecast_month`); and every value goes into
-  `cell_value`, `wb_value` and the reliability statistics included, the statistic's name
-  into `statistic`. The parser knows the October 2026 layout; the live test checks it
-  against the current release nightly, and an older file with an attribute or a
-  structure it does not know raises `ValidationError`.
-  A page's titles, subtitles and footers go to its report items in document order: one
-  to all, N to N (pages 9, 11, 16, 31, 33, 37 checked). October 2026 gives 6543
-  records: 5913 table values and 630 reliability statistics (`statistic` names the
-  attribute without the table index). The U.S. pages print a commodity heading over each
-  matrix that the file does not hold (`FEED GRAINS`, `CORN` on page 12): `matrix` tells
-  them apart, and `list_commodities` names them from the XLS.
+  other raises `ValidationError` naming the page, element and attribute. The record,
+  `WasdeRecord`, is one value complete in itself (sdk-core ADR-0060, decision 7): a field
+  holds the text as printed under upstream's name, the matrix index removed
+  (`m1_commodity1` is `commodity`), a dimension the pages spell several ways folded into
+  one field (`attr_desc` into `attribute`, `wb_forecast_month_desc` into `forecast_month`,
+  every value into `value`; https://github.com/xippios/sdk-usda-wasde/pull/3), and beside
+  each label its `_label`, line breaks and runs of spaces collapsed and marks left out,
+  which `get_data`'s filters compare. `value` stays as printed (`"10.45 *"`, `"3/"`), with
+  `value_number` beside it, `None` where the text holds no number
+  (https://github.com/xippios/sdk-usda-wasde/issues/22). A table's footer is read into the
+  record's `footnotes`: the table's note, then a `WasdeFootnote` for each mark that the
+  record's texts carry. No record names a page or a matrix of the file: `table` is the
+  table's title and `report_number` the report's number in `page_title`. A page's titles,
+  subtitles and footers go to its report items in document order, one to all, N to N
+  (pages 9, 11, 16, 31, 33, 37 checked). October 2026 prints 6543 values: 6513 numbers,
+  six with the asterisks that page 17 explains, and 24 footnote marks on pages 26 and 27 in
+  place of a value. The parser knows the October 2026 layout; the live test checks it
+  against the current release nightly, and a file with an attribute or a structure that it
+  does not know raises `ValidationError` after its download, naming the file.
+  `docs/upstream/OBSERVED.md`, "Older and revised files", lists the months read and
+  refused (https://github.com/xippios/sdk-usda-wasde/issues/19).
+- **A commodity or a region that the path does not state** (ADR-0060, decision 7, its one
+  exception). The region that starts the table's title, `U.S.`, `Mexico` or `World`, is
+  the record's region, and the commodity that the title names its commodity,
+  `commodity_source` `"title"`. On pages 12 to 15, whose titles name several commodities,
+  the Nth table's commodity is the Nth block title that the same release's XLS prints on
+  sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the oldest workbooks print
+  it in columns 1 to 4), `"xls"`, where the sheet prints as many as the page has tables;
+  else the Nth of `LAYOUT`, the fixed table of the report's layout keyed by the page's
+  title, `"layout"`, where the page has as many tables as it names, two, three, three and
+  three; a page with another count raises `ValidationError` (the maintainer's decision of
+  2026-11-27; https://github.com/xippios/sdk-core/issues/633 asks that the exception name
+  the fixed table). `get_data` downloads the XLS where its `table` and `region` keep a
+  record of those pages, `list_commodities` always, and `list_tables` and `list_regions`
+  never. An XLS that cannot be read leaves the layout's commodity, and `meta.request` names
+  `xls_url` only where a record reads the XLS. An offline test holds `LAYOUT` against the
+  XLS sample, and the live suite against the latest XLS each night (sdk-core ADR-0061,
+  decision 12).
 - **Units.** `unit` carries only what the file states for the row or the page
-  (https://github.com/xippios/sdk-usda-wasde/pull/3). On the reliability pages `average`, `smallest` and
-  `largest` take the nearest `commodity_label` of their table at or before them, as the
-  page reads; the other four statistics stay `None`. On a page whose XML holds no unit
-  attribute (pages 8 to 10, 18 to 30) a table value takes its table's
+  (https://github.com/xippios/sdk-usda-wasde/pull/3). On the reliability pages `average`,
+  `smallest` and `largest` take the nearest `commodity_label` attribute of their table at
+  or before them, as the page reads; the other four statistics stay `None`. On a page whose
+  XML holds no unit attribute (pages 8 to 10, 18 to 30) a table value takes its table's
   `sub_report_subtitle` as printed. On the U.S. pages (11 to 17, 31 to 34) it is `None`:
   the XML carries no per-row unit for them, since it repeats every unit row in every row
-  group of a matrix, each with its text, and keeps no trace of which the page prints,
-  and a unit on a value's path is its column's share of a unit printed across columns;
-  the XLS and the TXT print the unit rows in place.
-- **The slices** (https://github.com/xippios/sdk-usda-wasde/pull/5). `get_table(table, month)` answers the
-  values of one page, `get_balance_sheet(commodity, region, month)` those of one
-  commodity's supply-and-use matrix; both read the month's XML through `get_release`'s
-  lookup and read (`_releases`, `_read_xml`), one download per call and nothing kept,
-  and answer its `meta` with the arguments given. Their records are `WasdeTableValue`,
-  `WasdeXmlCell` projected with `UpstreamModel.project` without the page's labels,
-  `page_title`, `sub_report_subtitle`, `sub_report_footer` and `report_month`:
-  `list_tables` states the page's titles,
-  subtitles and footnotes once, to which a marker in a label (`Trade 2/`) refers, and
-  the month is `meta.vintage`; `get_release` keeps the full record. The page, the commodity and the
-  region are checked against the packaged lists before anything is sent, case kept; a
-  near miss raises core's `UnknownCode` naming the closest (core's `closest` on the
-  texts, so `"corn"` names `CORN` and `Corn`). A balance sheet is the U.S. or Mexico
-  matrix the commodity list names for `"United States"` (the default) or `"Mexico"`,
-  told apart from page 11's by-class table by its title (`BY_CLASS`, left to
-  `get_table`); else the rows of the commodity's world matrices whose region, stripped of
-  indent and footnote marker (`_bare`), is the one given, so `"United States"` answers
-  the world table's U.S. rows for Coarse Grain, Corn, Rice, Soybean, Soybean Meal and
-  Soybean Oil, which have no U.S. matrix under that name. A record is kept where its
-  page, matrix and title are a packaged matrix's: a month's file that holds none raises
-  `NotFoundError`. The MCP caps (`MCP_CAPS`; sdk-core ADR-0038; the same pull request):
-  `get_table` 400 rows or 128 KB, its note naming `get_balance_sheet` for
-  one matrix or region and Python for the whole page; `get_balance_sheet` 300 rows or 128
-  KB, its note naming a region on the world pages and Python for the whole matrix;
-  every other tool the default, whose note's narrowing only `list_releases` (`since`,
-  `until`) can need. A value is about 350 bytes of the tool's JSON, so every answer of
-  October 2026 fits whole: the largest page, sr28, 364 values and 129,899 bytes, 1,173
-  under the bound; the largest balance sheet, Meats, 280 values and 90,850 bytes; the
-  measured sizes are in the comment above `MCP_CAPS`.
-- **The narrative** (https://github.com/xippios/sdk-usda-wasde/pull/5). `read_report_text(month)` reads the
-  release's XLS, sheet `WASDE Text` (`parse/wasde_xls.py`): one string per row with
-  text, verbatim (25 for October 2026, the first `WASDE - 676\r`), `meta.vintage` the
-  month cell (0, 0) of the first `Page N` sheet prints (`October 2026`). A release
-  without an XLS, or whose XLS has no such sheet or no text in it while it has a PDF,
-  is read from the PDF (`parse/wasde_pdf.py`, pypdf): one string per page from page 1
-  up to the first page that prints `Interagency Commodity Estimates Committees` on a
-  line of its own, after its running header (`WASDE-484-6`, `WASDE-676-6`): pages 1 to
-  5 in July 2010 and October 2026; no later page is read, no figure comes from a PDF
-  (sdk-core ADR-0020 decision 4), and `meta.vintage` is the ESMIS release id as esmis
-  prints it (`"95659"`), since the narrative prints a date, not a month label
-  (sdk-core ADR-0020 decision 5). The release is the month's latest that carries an XLS or a
-  PDF; a month whose releases carry neither is refused naming their formats. ESMIS
-  lists revision workbooks as the XLS of some releases of 2001 to 2008, and which older
-  report workbooks hold the sheet is unknown: hence the fallback.
-- **Samples and fixtures.** Six samples under `tests/fixtures/files/wasde_xml/`, each a
+  group of a matrix, each with its text, and keeps no trace of which the page prints, and
+  a unit on a value's path is its column's share of a unit printed across columns. The XLS
+  and the TXT print the unit rows in place, and
+  https://github.com/xippios/sdk-usda-wasde/issues/17 asks for the XLS's.
+- **The tasks.** `get_data` answers every record of the month, its filters compared by
+  equality with the record's `_label` after the fetch (conventions §2); `list_tables`,
+  `list_commodities` and `list_regions` answer one row per distinct text of the month's own
+  records, with the tables that print it, `search` through core's `matches`. Each call
+  downloads its files into a temporary directory and keeps nothing. No task slices a page
+  or a commodity's matrix, answers a release in bulk or picks the latest release
+  (conventions §14; sdk-core ADR-0060, decision 8): `get_data`'s `table` answers a page's
+  tables, its `commodity` and `region` a commodity's rows, and the first row of
+  `list_releases` the latest release. The package packages no list and builds none, so no
+  reference refresh runs before a release (conventions §12), and `.copier-answers.yml`
+  records `has_reference_data: false`. No tool has a cap of its own (`MCP_CAPS` is empty):
+  each keeps core's default, 200 rows or 64 KB, whose note names the narrowing.
+- **The narrative.** `get_report_text(year, month)` reads the release's XLS, sheet
+  `WASDE Text` (`parse/wasde_xls.py`): one string per row with text, verbatim (25 for
+  October 2026, the first `WASDE - 676\r`). A release without an XLS, or whose XLS has no
+  such sheet or no text in it while it has a PDF, is read from the PDF
+  (`parse/wasde_pdf.py`, pypdf): one string per page from page 1 up to the first page that
+  prints `Interagency Commodity Estimates Committees` on a line of its own, after its
+  running header (`WASDE-484-6`, `WASDE-676-6`): pages 1 to 5 in July 2010 and October
+  2026; no later page is read, and no figure comes from a PDF (sdk-core ADR-0020
+  decision 4). `meta.vintage` is the ESMIS release id, as on every task that reads a file.
+  The release is the month's latest that carries an XLS or a PDF; a month whose releases
+  carry neither is refused naming their formats. The task refuses no month before July
+  2010. ESMIS lists revision workbooks as the XLS of some releases of 2001 to 2008, and
+  which older report workbooks hold the sheet is unknown: hence the fallback.
+- **Samples and fixtures.** Nine samples under `tests/fixtures/files/wasde_xml/`, each a
   verbatim cut of whole pages of the October 2026 file under 256 KiB, one under
-  `wasde_xls/`, the October 2026 XLS's sheets `WASDE Text` and `Page 8` copied cell by
-  cell with xlwt (a dev dependency), and one under `wasde_pdf/`, the July 2010 PDF
-  whole (release 95659), all written by `scripts/cut_sample.py`, one download each,
-  provenance in its `README.md`. The download's replay fixtures under
+  `wasde_xls/`, the October 2026 XLS's sheets `WASDE Text`, `Page 8` and `Page 12` to
+  `Page 15` copied cell by cell with xlwt (a dev dependency), and one under `wasde_pdf/`,
+  the July 2010 PDF whole (release 95659), all written by `scripts/cut_sample.py`, one
+  download each, provenance in its `README.md`. The download's replay fixtures under
   `download_release_file/` are the recorded exchanges, `wasde1026_xml.json` with the
   sample `sr08_sr35_sr36.xml` as its body, `wasde1026_xml_sr11_sr24.json` with
-  `sr11_sr24.xml` and `wasde1026_xls.json` with the XLS sample (base64), each marked
-  `sample` with the whole file's `original_bytes` and `sha256`, rewritten in the script's
-  own step and written with core's `write_fixture` (sdk-core ADR-0020, amendment
-  2026-11-18, point a; sdk-core ADR-0042, decision 4), and `wasde-07-09-2010_pdf.json`
-  with the whole PDF (base64); the secret scan skips their `sha256` lines and reads the
-  two base64 bodies, the XLS's and the PDF's, as secrets, which `.secrets.baseline`
-  holds audited, `is_secret: false`: no line rule tells a base64 body from a token
-  (https://github.com/xippios/sdk-usda-wasde/pull/5). Release
-  95659 carries an XLS too, so the PDF path replays it with its XLS left out. `.gitattributes` marks
-  `tests/fixtures/files/**` `-text`, so no checkout converts the samples' CRLF
+  `sr11_sr24.xml`, `wasde1026_xml_sr14.json` with `sr14.xml` and `wasde1026_xls.json` with
+  the XLS sample (base64), each marked `sample` with the whole file's `original_bytes` and
+  `sha256`, rewritten in the script's own step and written with core's `write_fixture`
+  (sdk-core ADR-0020, amendment 2026-11-18, point a; sdk-core ADR-0042, decision 4), and
+  `wasde-07-09-2010_pdf.json` with the whole PDF (base64); the secret scan skips their
+  `sha256` lines and reads the two base64 bodies, the XLS's and the PDF's, as secrets,
+  which `.secrets.baseline` holds audited, `is_secret: false`: no line rule tells a base64
+  body from a token (https://github.com/xippios/sdk-usda-wasde/pull/5). Release 95659
+  carries an XLS too, so the PDF path replays it with its XLS left out. `.gitattributes`
+  marks `tests/fixtures/files/**` `-text`, so no checkout converts the samples' CRLF
   (https://github.com/xippios/sdk-usda-wasde/pull/3). The catalog fixtures are esmis's
-  answers recorded here through core's recorder with esmis's client (sdk-core ADR-0021).
-- **The packaged lists** (https://github.com/xippios/sdk-usda-wasde/pull/4). `reference/table.json`
-  (30 pages with their titles, subtitles and footnotes, stated once for the page),
-  `commodity.json` (43 matrices), `region.json`
-  (70 texts) and
-  `attribute.json` (451 row labels) are `PackagedList` files, written by
-  `scripts/refresh_reference.py` from the latest release's XML and XLS with
-  `PackagedList.write`, never by hand; each is named after its `param` (`table`,
-  `commodity`, `region`, `attribute`; conventions §3), `endpoint` the XML's name as
-  ESMIS catalogs it (`wasde1126.xml`), `fetched` the UTC time the XML was complete,
-  `note` the provenance (the release, its `Report_Month`, for the commodity list the
-  XLS and the positional rule), and every record carries `report_month`, which the list
-  tasks give as `meta.vintage`. `list_tables`, `list_commodities` and `list_regions`
-  answer from them without a request, `meta` from `PackagedList.meta`, `search` through
-  core's `matches`, the default MCP cap (the largest answer 28,604 bytes, `list_tables`
-  on the November 2026 lists); the attribute
-  list has no task in 0.2.0 and is kept for the tasks that name a table's rows. The
-  commodity list holds one record per report item of the supply-and-use pages, 11 to 30,
-  32 and 33; the XML names none
-  of their commodities as a whole: only page 32's records carry a `commodity`, one per
-  row (e.g. `Beef`, `Pork`, `Broiler`, `Turkey`, `Red Meat & Poultry`), while the list names
-  its matrix `Meats`, so `list_commodities(search="beef")` answers nothing. On pages 12
-  to 15 the commodity is the XLS's block title, the
-  Nth of sheet `Page N` (column 0 of a header row whose other cells hold market years)
-  for the Nth item, and the script refuses to write when a page's counts differ;
-  elsewhere it is the title's words between its region and `Supply and Use`; `region`
-  is `United States` for a `U.S.` title, `Mexico` and `World` as printed. Region texts
-  stay as printed, with indents and footnote markers; `get_balance_sheet` matches a
-  region against the text stripped of both. The rules are
-  `_vocabulary.py`'s docstring. Nothing is generated into `enums.py` (no value list) and
-  `params.PACKAGED_LISTS` names the four files, as the template's
-  `/refresh-reference-data` expects; the script replaces the template's `LISTS`,
-  `ID_LISTS` and `TABLES` and its `--render-only`, as sdk-usda-esmis's does. The refresh
-  budget: five keyless requests (the latest release, then the release and the file for
-  the XML and for the XLS), 2.3 MiB for November 2026 and 3.7 MiB for October 2026, at
-  esmis's pace. The lists are refreshed
-  before each release, in the release train's refresh PR (conventions §12), so each
-  release ships the lists of the latest WASDE, its month
-  their vintage (sdk-core ADR-0041 decision 1); a refresh that reproduces them record for
-  record needs no PR. 0.1.1 ships those of ESMIS release 796099 (October 2026), which the
-  refresh of 2026-10-28 reproduced. 0.2.0 ships those of release 796142 (November 2026),
-  whose refresh of 2026-11-20 changed records and had a PR of its own. The samples stay
-  October 2026's, so the offline tests hold them to the lists by `_vocabulary.differences`,
-  as the live tests hold the latest release's files. `--keep DIR` keeps the downloaded files
-  with what the run learnt of them, `--from DIR` rebuilds from them without a request.
-- **Live budget.** The nightly run fetches the latest release only, each file kind once
-  (https://github.com/xippios/sdk-usda-wasde/pull/3 and https://github.com/xippios/sdk-usda-wasde/pull/5): one session
-  fixture runs `get_release()` and
-  keeps the XML for the live parser test, then downloads the release's XLS and PDF once
-  each, for the block titles and the narrative parsers' live tests; the live tests of
-  the three list tasks build the lists from those files and compare them with the
-  packaged ones, every field but `report_month`, with the month word of the reliability
-  titles masked (`Reliability of <Month> Projections`, pages 35 to 37: every release
-  names its own month; https://github.com/xippios/sdk-usda-wasde/pull/4) and each table footer,
-  `sub_report_footer` to
-  `sub_report_footer3`, compared only for whether it is set on both sides, never its
-  text, which changes every release (the same pull request), a
-  difference naming the rows. `get_table`,
-  `get_balance_sheet` and `read_report_text` run live through the fixture `served`,
-  their lookups live, core's `AsyncClient.download` copying the session's file. Sixteen
-  keyless requests, three of them downloads, about 3.3 MB for the November 2026 release.
+  answers recorded here through core's recorder with esmis's client (sdk-core ADR-0021),
+  but `release_find_by_identifier/wasde_page1.json`, xippios-usda-esmis's own recording of
+  WASDE's release page 1, byte for byte
+  (https://github.com/xippios/sdk-usda-wasde/pull/64, decision 4).
+- **Live budget.** The nightly run reads the latest release only, each file kind once,
+  through one session fixture, `latest` (https://github.com/xippios/sdk-usda-wasde/pull/3
+  and https://github.com/xippios/sdk-usda-wasde/pull/5): `list_releases` finds the latest
+  release's month, `get_data` runs once for it and downloads the XML and the XLS through
+  xippios-usda-esmis, a copy of both kept for the live parser tests, and the release's PDF
+  is downloaded once through esmis's `download_release_file`. The fixed table is held
+  against the latest XLS's block titles. The three list tasks and `get_report_text` run
+  live through the fixture `served`, which hands their downloads the session's copy, their
+  lookups live unless esmis's cache answers them. The requests are keyless, three of them
+  downloads: 25 without a hit of esmis's cache, as counted from the code, 2 for
+  `test_list_releases_live`, 10 in `latest` (the walk of `list_releases` and of `get_data`,
+  2 pages each, then the release and the file for the XML, the XLS and the PDF), then 3,
+  4, 3 and 3 for the lookups of `list_tables`, `list_commodities`, `list_regions` and
+  `get_report_text`, and about 6 where the cache answers the repeated reads. Core's testing
+  plugin prints the count of a run, `requests sent by the live run: <n>`. The bytes and
+  the line layout of the November 2026 XML are
+  https://github.com/xippios/sdk-usda-wasde/issues/42's to record.
