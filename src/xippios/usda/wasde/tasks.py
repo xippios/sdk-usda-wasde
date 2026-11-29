@@ -19,10 +19,22 @@ What every task follows:
   release by ESMIS's printed date of ``release_datetime`` that carries the file read; every
   other argument is keyword-only. A month from 1 to 12 is checked before anything is sent.
 - ``get_data``, ``list_tables``, ``list_commodities`` and ``list_regions`` read the release's
-  XML (``parse.wasde_xml``), and the first two its XLS too where a record of pages 12 to 15
-  is answered, for the block titles that name those tables' commodities
-  (``parse.wasde_xls.read_block_titles``). They refuse a month before July 2010, the first
-  with an XML file, before anything is sent (the maintainer's decision of 2026-11-27).
+  XML (``parse.wasde_xml``), and ``get_data`` and ``list_commodities`` its XLS too where a
+  record they answer is of pages 12 to 15, for the block titles that name those tables'
+  commodities (``parse.wasde_xls.read_block_titles``). They refuse a month before July
+  2010, the first with an XML file, before anything is sent (the maintainer's decision of
+  2026-11-27).
+- ``get_report_text`` reads the release's XLS, sheet ``WASDE Text``, or its PDF's narrative
+  pages where the release has no XLS or its XLS holds no narrative, text only (sdk-core
+  ADR-0020 decision 4). It refuses no month before July 2010: an older month's narrative is
+  read as far back as ESMIS's list of releases is walked.
+- ESMIS serves a month's file whole and filters nothing in it, so the package filters after
+  the fetch (conventions §2; sdk-core ADR-0061, decision 2): ``get_data``'s ``commodity``,
+  ``region`` and ``table`` keep the records whose ``_label`` equals them, and the lists'
+  ``search`` the rows where its text occurs, ignoring case (core's ``matches``).
+- Each call downloads its files into a temporary directory, which it removes, and keeps no
+  file between calls. Each task's description states the most requests that one call
+  sends, each tried up to 4 times (conventions §8).
 - A task that reads a file answers ``meta.endpoint`` the file's name as ESMIS catalogs it
   (``"wasde1026.xml"``), ``meta.vintage`` the ESMIS release id (``"796099"``; sdk-core
   ADR-0060, decision 8), ``meta.published_at`` the release time as ESMIS prints it with
