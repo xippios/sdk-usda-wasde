@@ -64,10 +64,10 @@ item, N texts to N items one each, none leaves the field ``None``; any other cou
 raises ``ValidationError``. Pages 9, 11, 16, 31 and 33 of October 2026 have two titles
 for two items, and page 37's one footer, on ``table4``, goes to its four tables.
 
-**A commodity or a region that the path does not state** (ADR-0060, decision 7, the one
-exception). Where the value's path states no region, the region that starts the table's
-title, ``U.S.``, ``Mexico`` or ``World`` (not ``World and U.S.``), is the record's region,
-``region_source`` ``"title"``. Where it states no commodity:
+**A commodity or a region that the path does not state** (sdk-core ADR-0060, decision 7, its
+one exception, amendment 2026-11-29). Where the value's path states no region, the region
+that starts the table's title, ``U.S.``, ``Mexico`` or ``World`` (not ``World and U.S.``), is
+the record's region, ``region_source`` ``"title"``. Where it states no commodity:
 
 - on the four pages whose title names several commodities, the keys of ``LAYOUT``
   (pages 12 to 15), the Nth table's commodity is the Nth block title that the same
@@ -146,10 +146,11 @@ LAYOUT: Mapping[str, tuple[str, ...]] = {
 Keyed by the page's title as read (``label``), each the commodities of the page's tables
 in their order, as the XLS's block titles print them; the count of each, two, three,
 three and three, is the guard: a page of one of these titles with another count of tables
-is refused. The maintainer decided this source on 2026-11-23 and again on 2026-11-27, for
-the record where the release's XLS cannot be read; the offline tests hold it against the
-block titles that ``docs/upstream/OBSERVED.md`` lists and against the XLS sample, and the
-live suite against the latest XLS (sdk-core ADR-0061, decision 12)."""
+is refused. A record reads it only where the release's XLS does not give the page's block
+titles (sdk-core ADR-0060, decision 7, amendment 2026-11-29; the maintainer's decisions of
+2026-11-23 and 2026-11-27); the offline tests hold it against the block titles that
+``docs/upstream/OBSERVED.md`` lists and against the XLS sample, and the live suite against
+the latest XLS (sdk-core ADR-0061, decision 12)."""
 
 _DIMENSIONS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("commodity_header", re.compile(r"commodity_header\d+")),
