@@ -4,6 +4,69 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- `parse.read_block_titles(path)` reads the block titles of pages 12 to 15 from a release's XLS,
+  and `parse.parse_wasde_xml` takes them by keyword as `block_titles`. Where they are left out
+  or give a page another number of titles than it has tables, the page takes its commodities
+  from the fixed table of the report's layout, `parse.wasde_xml.LAYOUT`. (sdk-core ADR-0060,
+  https://github.com/xippios/sdk-usda-wasde/issues/57)
+
+### Changed
+
+- Over MCP, `usda_wasde_get_data` answers at most 640 records or 655,360 bytes, which hold every table of a month whole, `World Cotton Supply and Use`'s 588 records of about 526,000 bytes the largest, where v0.2.0's `get_table` answered a page in at most 400 rows or 128 KB. A cut answer's note names `table`, `commodity` and `region` with the tools that list their values, and offers no continuation, since a second run would download the month's file again. (sdk-core ADR-0038, sdk-core ADR-0061, https://github.com/xippios/sdk-usda-wasde/issues/56)
+- The README's `## Scope` states what of WASDE the package reads and what it leaves out,
+  each choice that a caller cannot make with its public issue: the TXT tables before July
+  2010, the XML of the older layouts that the reader refuses, the XLS's page sheets, a
+  release or a file that the caller names, WAOB's archive of report data and its release
+  dates. (https://github.com/xippios/sdk-usda-wasde/issues/56)
+- The text of each argument of the six tools stands in the tool's input schema, beside its description, the task's docstring before `Args:`, under 1,000 characters. (https://github.com/xippios/sdk-core/issues/485)
+- A task reads a page of ESMIS's list of releases or a release once within 300 seconds, from xippios-usda-esmis's response cache: a task that downloads a month's XML and XLS looks its release up once, and a second call of the month within that time sends only its downloads. (sdk-core ADR-0061, https://github.com/xippios/sdk-core/issues/479)
+- A number without fractional digits is a JSON integer in the answers, a `value_number` of `2141` where v0.2.0's `value` read `2141.0`. (https://github.com/xippios/sdk-core/issues/478)
+- Every refusal of a call as given says `Nothing was sent.` after its first sentence, the MCP adapter's refusal of an argument among them, and a refusal after a request says what was sent: that ESMIS's list of releases was read and no file requested, or which file was downloaded where the reader refuses it. The refusals' classes are unchanged. (https://github.com/xippios/sdk-core/issues/481)
+- `meta.retrieved_at` of a task that reads a file is the oldest time of the answers it read, ESMIS's list of releases among them, where it was the time of the file's download. (https://github.com/xippios/sdk-core/issues/479)
+
+### Fixed
+
+- `list_releases(since=...)` and the tasks that read a month find the releases before December
+  2018 that 0.2.0 missed. For any `since` after 1995-01-31 its walk of ESMIS's list ended at the
+  list's fourth page at the latest, where a release of 1995 stands among those of 2018 to 2020:
+  on the pages recorded on 2026-11-27 a walk from 2015-10-01 returned 97 of the 135 releases
+  dated from then on, and 2016-05 was refused as a month without a release. A month found now
+  whose XML has a layout that the reader does not know is refused after its download.
+  (https://github.com/xippios/sdk-usda-esmis/issues/67,
+  https://github.com/xippios/sdk-usda-wasde/issues/19)
+- A value printed with a mark, as page 17's `"10.45 *"`, keeps its number in `value_number` and its mark in `value`, with the footnote that explains it. A mark printed in place of a value, `"3/"`, has no number. (https://github.com/xippios/sdk-usda-wasde/issues/22)
+
+### Removed
+
+- `xippios.usda.wasde.errors`, which held the template's empty `__all__` and no class, is removed, since the package refuses with core's errors, and `xippios.usda.wasde._client` no longer declares `API_KEY_ENV`, a key variable that no code read. (https://github.com/xippios/sdk-template/issues/300)
+
+### Breaking
+
+- This release bundles the adoption of `xippios-core` 0.5.0 and `xippios-usda-esmis` 0.4.0 with
+  the package's own changes that this section lists, and accepts the window that this left.
+  From 2026-11-28, when `xippios-usda-esmis` 0.4.0 reached PyPI, until this release, the latest
+  release of that package and the latest of this one did not install together, since 0.2.0
+  requires `xippios-core~=0.4.0` and `xippios-usda-esmis~=0.3.0`, and `xippios-usda-esmis` 0.4.0
+  requires `xippios-core~=0.5.0`. (sdk-core ADR-0039,
+  https://github.com/xippios/sdk-usda-wasde/issues/56)
+- A past month in which ESMIS lists no WASDE answers the empty list with a note in `meta.notes`, where it raised `NotFoundError`, and a month after the latest release raises `NotFoundError` naming the latest and saying that ESMIS's list of releases was read and no file requested. The five tasks that read a month answer so, `get_report_text` among them. (sdk-core ADR-0061, https://github.com/xippios/sdk-usda-esr/issues/88)
+- The package depends on `xippios-core~=0.5.0`, its extras likewise, and on `xippios-usda-esmis~=0.4.0`, is updated to sdk-template v0.5.0 and applies conventions 1.31. (https://github.com/xippios/sdk-usda-wasde/issues/56)
+- `list_releases` without `since` is refused with `InvalidRequestError` after its first request, where it walked WASDE's 29 pages, since xippios-usda-esmis 0.4.0 walks at most 24 pages in a call. A walk from `since` reads one page past the last release it keeps and reaches back to about 1982, so `list_releases` or `get_report_text` from further back is refused after its 24 requests, and each description states its call's most requests and, with the 4 attempts of each counted, the most it spends, 108 at most. (sdk-core ADR-0034, https://github.com/xippios/sdk-core/issues/480)
+- `get_data` and the three lists refuse a month before July 2010, the first with an XML file, with `InvalidRequestError` before anything is sent, naming the TXT tables' issue. A month outside 1 to 12 is refused likewise. (https://github.com/xippios/sdk-usda-wasde/issues/31)
+- `get_data(year, month, *, commodity=None, region=None, table=None)` answers one `WasdeRecord` per value of a month's tables, complete in itself: the page's title with the report's number beside it, the report's month, the table, the commodity, the region, the market year with its status, the forecast month, the row label with its class and statistic, the unit, `value` as printed with `value_number` beside it, and the footnotes with their texts, each label beside its `_label`, and no page's element or matrix. It replaces the bulk `get_release` and its `WasdeXmlCell`, whose `cell_value` is now `value` and whose number is now `value_number`, `parse.parse_wasde_xml` returns `list[WasdeRecord]` where it returned `list[WasdeXmlCell]`, and its filters compare the records' `_label` fields after the fetch. On pages 12 to 15 the commodity is the block title of the same release's XLS, else a fixed table of the report's layout, and `commodity_source` says `title`, `xls` or `layout`, as `region_source` says `title` for a region read from the table's title. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/57)
+- `read_report_text(month=None)` is now `get_report_text(year, month)`, with its tool `usda_wasde_get_report_text`. The year and the month are required, and `meta.vintage` is the ESMIS release id for the XLS as for the PDF. (https://github.com/xippios/sdk-usda-esr/issues/60)
+- `list_releases` takes `since` and `until` by keyword alone, and its `Release` keeps ESMIS's `id`, `release_datetime` and `files`, without `month` and `revision`: a reposted month's file names carry `v2`. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-esr/issues/60)
+- `list_tables`, `list_commodities` and `list_regions` take `(year, month, *, search=None)` and answer the distinct labels of that month's own records, `WasdeTable`, `WasdeCommodity` and `WasdeRegion`, read from its XML, and for the commodities of pages 12 to 15 from its XLS, else from the fixed table of the report's layout, as `commodity_source` says. Each call now downloads the month's file, where the packaged lists answered without a request. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/21)
+- `get_balance_sheet` and its tool leave: a balance sheet is `get_data(year, month, commodity=..., region=...)`, the commodity and the region as the month's records read them. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/57)
+- `get_latest_release` and its tool leave, since a task that picks the latest release leaves the source package: the latest release is the first row of `list_releases(since=...)`. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/57)
+- `get_table` and its tool leave, with `WasdeTableValue`: a table is `get_data(year, month, table=...)`, the title as `list_tables` reads it. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/57)
+- The four packaged lists under `reference/`, `params.py`, `enums.py` and the models `Table`, `Commodity`, `Region` and `Attribute` leave, with the script that built them: a package builds no list of its own but the fixed table of a report's layout, and the lists named every month by the labels of one. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/21)
+- `meta.vintage` of every task that reads a file is the ESMIS release id, e.g. `"796099"`, where the XML's and the XLS's tasks gave the printed `Report_Month`. The record carries the report's month itself. (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/57)
+
 ## [0.2.0] - 2026-11-21
 
 ### Added

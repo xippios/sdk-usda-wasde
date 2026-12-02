@@ -1,1 +1,0 @@
-- The package depends on `xippios-core~=0.5.0`, its extras likewise, and on `xippios-usda-esmis~=0.4.0`, is updated to sdk-template v0.5.0 and applies conventions 1.31. (https://github.com/xippios/sdk-usda-wasde/issues/56)
