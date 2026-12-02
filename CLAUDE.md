@@ -129,9 +129,9 @@ where it changes them.
   does not know raises `ValidationError` after its download, naming the file.
   `docs/upstream/OBSERVED.md`, "Older and revised files", lists the months read and
   refused (https://github.com/xippios/sdk-usda-wasde/issues/19).
-- **A commodity or a region that the path does not state** (ADR-0060, decision 7, its one
-  exception). The region that starts the table's title, `U.S.`, `Mexico` or `World`, is
-  the record's region, `region_source` `"title"`, and the commodity that the title names
+- **A commodity or a region that the path does not state** (sdk-core ADR-0060, decision 7,
+  its one exception). The region that starts the table's title, `U.S.`, `Mexico` or `World`,
+  is the record's region, `region_source` `"title"`, and the commodity that the title names
   its commodity, `commodity_source` `"title"`. On pages 12 to 15, whose titles name
   several commodities, the Nth table's commodity is the Nth block title that the same
   release's XLS prints on sheet `Page N` (`read_block_titles`, in columns 0 to 4, since the
@@ -166,8 +166,10 @@ where it changes them.
   or a commodity's matrix, answers a release in bulk or picks the latest release
   (conventions §14; sdk-core ADR-0060, decision 8): `get_data`'s `table` answers a page's
   tables, its `commodity` and `region` a commodity's rows, and the first row of
-  `list_releases` the latest release. The package packages no list and builds none, so no
-  reference refresh runs before a release (conventions §12), and `.copier-answers.yml`
+  `list_releases` the latest release. The package packages no list and builds none but
+  `LAYOUT`, the fixed table of the report's layout, which it writes by hand and which is the
+  one exception of conventions §3 (sdk-core ADR-0060, decision 7, amendment 2026-11-29), so
+  no reference refresh runs before a release (conventions §12), and `.copier-answers.yml`
   records `has_reference_data: false`. `get_data` alone has a cap of its own over MCP
   (`MCP_CAPS`; sdk-core ADR-0038, decision 4): 640 rows or 655,360 bytes, which hold every
   table of a month whole, so one answer may pass 500,000 bytes. The measure is of the three
@@ -179,8 +181,8 @@ where it changes them.
   `OBSERVED.md`'s count of the pages' values and the bytes as measured. It is unpaged,
   since a continuation would run the task again and download the month's file again
   (sdk-core ADR-0061, decision 9), and its note names `table`, `commodity` and `region`
-  with the tools that list their values (ADR-0038, decisions 2 and 3). Every other tool
-  keeps core's default, 200 rows or 64 KB.
+  with the tools that list their values (sdk-core ADR-0038, decisions 2 and 3). Every other
+  tool keeps core's default, 200 rows or 64 KB.
 - **The narrative.** `get_report_text(year, month)` reads the release's XLS, sheet
   `WASDE Text` (`parse/wasde_xls.py`): one string per row with text, verbatim (25 for
   October 2026, the first `WASDE - 676\r`). A release without an XLS, or whose XLS has no

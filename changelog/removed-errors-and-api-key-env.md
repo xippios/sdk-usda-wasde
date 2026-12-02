@@ -1,1 +1,0 @@
-- `xippios.usda.wasde.errors`, which held the template's empty `__all__` and no class, is removed, since the package refuses with core's errors, and `xippios.usda.wasde._client` no longer declares `API_KEY_ENV`, a key variable that no code read. (https://github.com/xippios/sdk-template/issues/300)

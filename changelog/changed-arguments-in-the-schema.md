@@ -1,1 +1,0 @@
-- The text of each argument of the six tools stands in the tool's input schema, beside its description, the task's docstring before `Args:`, under 1,000 characters. (https://github.com/xippios/sdk-core/issues/485)
