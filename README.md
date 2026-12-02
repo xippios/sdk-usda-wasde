@@ -13,9 +13,9 @@ releases with their files, and of a month's release its XML, its XLS and its PDF
 tables, printed pages 8 to 37, are read as one record per value from a file of the layout
 that the reader knows, October 2026's, which the files of 2020-10, 2024-12 and 2025-05
 share. On pages 12 to 15, whose XML names no table's commodity, the record reads the block
-titles of the same release's XLS, and where the XLS cannot be read a fixed table of the
-report's layout, which the package writes by hand (sdk-core ADR-0060, decision 7, amendment
-2026-11-29). The narrative is read from the XLS's sheet `WASDE Text`, and from the
+titles of the same release's XLS, and where the XLS does not give one for each table a fixed
+table of the report's layout, which the package writes by hand (sdk-core ADR-0060, decision
+7, amendment 2026-11-29). The narrative is read from the XLS's sheet `WASDE Text`, and from the
 PDF's narrative pages, text only, where the release has no XLS, or its XLS has no such
 sheet or no text in it. A documented choice that a caller cannot make yet stands here with
 its public issue (sdk-core ADR-0060, decision 8):
@@ -102,8 +102,8 @@ status out too (`"2025/26"` for `"2025/26 (Est.) "`). Where the XML names the co
 the region only in the table's title, the record reads it there, and `commodity_source`
 and `region_source` say `title`; on pages 12 to 15, whose
 XML names no table's commodity, it reads the block title of the same release's XLS, or
-where the XLS cannot be read a fixed table of the report's layout (sdk-core ADR-0060,
-decision 7, amendment 2026-11-29), and `commodity_source` says which: `title`, `xls` or
+where the XLS does not give one for each table a fixed table of the report's layout (sdk-core
+ADR-0060, decision 7, amendment 2026-11-29), and `commodity_source` says which: `title`, `xls` or
 `layout`. `unit` is what the file
 states: the subtitle of the world and summary pages (8 to 10, 18 to 30), the label of a
 reliability table for its average, smallest and largest; on the U.S. pages it is `None`,

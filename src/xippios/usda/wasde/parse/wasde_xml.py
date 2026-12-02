@@ -146,11 +146,11 @@ LAYOUT: Mapping[str, tuple[str, ...]] = {
 Keyed by the page's title as read (``label``), each the commodities of the page's tables
 in their order, as the XLS's block titles print them; the count of each, two, three,
 three and three, is the guard: a page of one of these titles with another count of tables
-is refused. A record reads it only where the release's XLS does not give the page's block
-titles (sdk-core ADR-0060, decision 7, amendment 2026-11-29; the maintainer's decisions of
-2026-11-23 and 2026-11-27); the offline tests hold it against the block titles that
-``docs/upstream/OBSERVED.md`` lists and against the XLS sample, and the live suite against
-the latest XLS (sdk-core ADR-0061, decision 12)."""
+is refused. A record reads it only where the release's XLS does not give the page as many
+block titles as it has tables (sdk-core ADR-0060, decision 7, amendment 2026-11-29; the
+maintainer's decisions of 2026-11-23 and 2026-11-27); the offline tests hold it against the
+block titles that ``docs/upstream/OBSERVED.md`` lists and against the XLS sample, and the
+live suite against the latest XLS (sdk-core ADR-0061, decision 12)."""
 
 _DIMENSIONS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("commodity_header", re.compile(r"commodity_header\d+")),

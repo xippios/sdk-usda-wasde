@@ -149,7 +149,8 @@ class WasdeRecord(UpstreamModel):
             Supply and Use for Cotton  1/"``); on pages 12 to 15, whose title names
             several, ``"xls"`` for the block title the same release's XLS prints over
             the table (``"CORN"``) and ``"layout"`` for the fixed table of the report's
-            layout where the XLS was not read (``parse.wasde_xml.LAYOUT``).
+            layout (``parse.wasde_xml.LAYOUT``) where the XLS was not read or gives the page
+            another number of titles than it has tables.
         region: The region as printed: ``regionN`` or ``region`` of the value's path
             (``"        Argentina"``, ``"World  3/"``), else ``commodity_headerN``, which
             heads the matrix with its region on pages 8 to 10 (``"World"``, ``"United
