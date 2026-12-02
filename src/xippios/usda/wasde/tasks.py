@@ -24,8 +24,10 @@ What every task follows:
   release has an XLS, ``list_commodities`` reads it too wherever the month's records hold
   one of pages 12 to 15, and ``get_data`` wherever its ``table`` and ``region`` keep one,
   whatever its ``commodity`` then keeps, for the block titles that name those tables'
-  commodities (``parse.wasde_xls.read_block_titles``); ``list_tables`` and
-  ``list_regions`` never read it.
+  commodities (``parse.wasde_xls.read_block_titles``); where the XLS does not give them, the
+  fixed table of the report's layout names them (``parse.wasde_xml.LAYOUT``; sdk-core
+  ADR-0060, decision 7, amendment 2026-11-29). ``list_tables`` and ``list_regions`` never
+  read the XLS.
 - ``get_report_text`` reads the release's XLS, sheet ``WASDE Text``, or its PDF's narrative
   pages, text only, where the release has no XLS, or its XLS has no such sheet or no text
   in it while the release has a PDF (sdk-core ADR-0020 decision 4). It refuses no month

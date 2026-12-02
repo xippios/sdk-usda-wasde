@@ -5,9 +5,11 @@ package shapes itself, ``WasdeRecord``: one value per record; a field under upst
 name holds upstream's text as printed; a reading of that text stands beside it under a
 fixed suffix, ``<stem>_number`` for a number and ``<stem>_label`` for a label; and where
 the file names no value that the record needs, as the XML names no commodity on pages 12
-to 15 and no region on the U.S. pages, the record reads it from the table's title or from
-the same release's XLS, and ``commodity_source`` and ``region_source`` say which (ADR-0060,
-decision 7; ADR-0020, decision 2, as amended on 2026-11-24). No record names a page's
+to 15 and no region on the U.S. pages, the record reads it elsewhere and says where. A
+region comes from the table's title (``region_source``), and a commodity from the title,
+from the same release's XLS or, where neither gives it, from the fixed table of the report's
+layout, ``parse.wasde_xml.LAYOUT`` (``commodity_source``; sdk-core ADR-0060, decision 7,
+amendment 2026-11-29; sdk-core ADR-0020, amendment 2026-11-24). No record names a page's
 element or a matrix of the file (``sr12``, ``matrix2``).
 
 ``Release`` is ESMIS's release of WASDE, projected from ``xippios-usda-esmis``'s model
@@ -137,8 +139,9 @@ class WasdeRecord(UpstreamModel):
         table_label: ``table`` as read, e.g. ``"U.S. Feed Grain and Corn Supply and Use"``.
         commodity: The commodity as printed. Where the value's path states it
             (``commodityN``, ``mN_commodityN``: ``"Total Grains 4/"``, ``"Beef"``,
-            ``"WHEAT"``) that text; else the title's words, as ``commodity_source`` says;
-            ``None`` where neither states one (``"U.S. Dairy Prices"``).
+            ``"WHEAT"``) that text; else the words of the table's title, of the XLS's block
+            title or of the fixed table, as ``commodity_source`` says; ``None`` where none
+            of them gives one (``"U.S. Dairy Prices"``).
         commodity_label: ``commodity`` as read, e.g. ``"Total Grains"``, ``"CORN"``.
         commodity_source: ``None`` where the value's path states the commodity, or no
             commodity is read; ``"title"`` where the table's title names it (``"Wheat"``
@@ -146,7 +149,8 @@ class WasdeRecord(UpstreamModel):
             Supply and Use for Cotton  1/"``); on pages 12 to 15, whose title names
             several, ``"xls"`` for the block title the same release's XLS prints over
             the table (``"CORN"``) and ``"layout"`` for the fixed table of the report's
-            layout where the XLS was not read (``parse.wasde_xml.LAYOUT``).
+            layout (``parse.wasde_xml.LAYOUT``) where the XLS was not read or gives the page
+            another number of titles than it has tables.
         region: The region as printed: ``regionN`` or ``region`` of the value's path
             (``"        Argentina"``, ``"World  3/"``), else ``commodity_headerN``, which
             heads the matrix with its region on pages 8 to 10 (``"World"``, ``"United
