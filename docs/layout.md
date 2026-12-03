@@ -57,9 +57,9 @@ tests/
                    titles OBSERVED.md lists and against the XLS sample
   test_parse_xls.py, test_parse_pdf.py  the narrative readers on the XLS and PDF samples,
                    and their refusals on workbooks and PDFs written in the test
-  test_units.py    the units of the U.S. pages: read_units on the XLS sample beside the XML
-                   samples, its rules and refusals on workbooks written in the test, and the
-                   units parse_wasde_xml gives
+  test_units.py    the units of the U.S. pages: read_units on the two XLS samples beside the
+                   XML samples, its rules and refusals on workbooks written in the test, and
+                   the units parse_wasde_xml gives
   test_cut_sample.py  cut_sample.py's download, its fixture and its cut of a file on disk,
                    offline
   test_probe_releases.py  probe_releases.py's limit, its bisection, its run answered from

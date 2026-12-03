@@ -608,11 +608,16 @@ print `1,000 Metric Tons, Actual Weight`.
 | 2026-11 | 796142 | wasde1126.xls | 357376 | 109ecac843e4cb1bdc9da5f53560cfa1739b80c51f09e016be2e487f1412557e |
 
 Observed: 2026-12-03, in the workbooks above, read from disk with xlrd beside the XML files
-of the same releases (Older and revised files, above), which sent no request; samples
+of the same releases (Older and revised files, above), which sent no request, and in
+`wasde1026.xls`; samples
 `tests/fixtures/files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls`, its
-sheets `Page 12` to `Page 15`, `tests/fixtures/files/wasde_xml/sr12_sr37.xml`,
-`tests/fixtures/files/wasde_xml/sr13_sr34.xml`, `tests/fixtures/files/wasde_xml/sr14.xml`
-and `tests/fixtures/files/wasde_xml/sr15.xml`.
+sheets `Page 12` to `Page 15`, and
+`tests/fixtures/files/wasde_xls/page_11_page_16_page_17_page_31_page_32_page_33_page_34.xls`,
+beside `tests/fixtures/files/wasde_xml/sr11_sr24.xml`,
+`tests/fixtures/files/wasde_xml/sr09_sr16.xml`, `tests/fixtures/files/wasde_xml/sr12_sr37.xml`,
+`tests/fixtures/files/wasde_xml/sr13_sr34.xml`, `tests/fixtures/files/wasde_xml/sr14.xml`,
+`tests/fixtures/files/wasde_xml/sr15.xml`, `tests/fixtures/files/wasde_xml/sr17.xml` and
+`tests/fixtures/files/wasde_xml/sr31_sr32.xml`.
 
 ## TXT
 

@@ -14,9 +14,12 @@ fixtures of the XML, whose bodies are samples of whole pages
 (``download_release_file/wasde1026_xml.json``, ``files/wasde_xml/sr08_sr35_sr36.xml``;
 ``wasde1026_xml_sr11_sr24.json``, ``sr11_sr24.xml``; ``wasde1026_xml_sr14.json``,
 ``sr14.xml``, cut on 2026-11-27), so a task replays as the parser reads that sample, the
-pages a task asks for of a month's file left to one test and to the live suite, and one of
-the XLS (``wasde1026_xls.json``), whose body is the six-sheet sample
-``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``. One test serves the
+pages a task asks for of a month's file left to one test and to the live suite, and two of
+the XLS: ``wasde1026_xls.json``, whose body is the six-sheet sample
+``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``, and
+``wasde1026_xls_us_pages.json``, whose body is the sample of the other U.S. pages' sheets,
+``files/wasde_xls/page_11_page_16_page_17_page_31_page_32_page_33_page_34.xls``, recorded on
+2026-12-03 from the same file. One test serves the
 sample of pages 31 and 32, ``files/wasde_xml/sr31_sr32.xml``, at the XML's URL in memory, as
 its helper says. The PDF path of
 ``get_report_text`` replays release 95659 of 2010-07 (``release_find_by_id/95659.json``)
@@ -99,6 +102,7 @@ SR11_SR24 = FILES / "wasde_xml" / "sr11_sr24.xml"
 SR14 = FILES / "wasde_xml" / "sr14.xml"
 SR31_SR32 = FILES / "wasde_xml" / "sr31_sr32.xml"
 XLS_SAMPLE = FILES / "wasde_xls" / "wasde_text_page_8_page_12_page_13_page_14_page_15.xls"
+US_SAMPLE = FILES / "wasde_xls" / "page_11_page_16_page_17_page_31_page_32_page_33_page_34.xls"
 PDF_SAMPLE = FILES / "wasde_pdf" / "wasde-07-09-2010.pdf"
 ESMIS = "https://esmis.nal.usda.gov"
 PAGE_0 = f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=0"
@@ -505,8 +509,24 @@ def test_an_xls_that_gives_no_unit_leaves_them_empty_and_says_why(
 def test_get_data_reads_the_xls_for_the_units_of_a_us_page_alone(
     replay_fixture: ReplayFixture,
 ) -> None:
-    """Page 11 names no commodity from the XLS, and its records ask the XLS for their units;
-    the XLS sample holds no sheet ``Page 11``, so they stay empty, and the note says so."""
+    """Page 11 names no commodity from the XLS, and its records ask the XLS for their units,
+    which the sample of the U.S. pages' sheets gives."""
+    *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr11_sr24", "wasde1026_xls_us_pages")
+    result = tasks.get_data(2026, 10, table="U.S. Wheat Supply and Use")
+    units = read_units(US_SAMPLE, parse_wasde_xml(SR11_SR24))
+    kept = parse_wasde_xml(SR11_SR24, units=units)
+    assert result.data == [r for r in kept if r.table_label == "U.S. Wheat Supply and Use"]
+    assert {record.commodity_source for record in result.data} == {"title"}
+    assert {record.unit for record in result.data} >= {"Million Acres", "Million Bushels", None}
+    assert result.meta.request["xls_url"] == XLS
+    assert result.meta.notes == []
+    assert sent_urls(xls) == [XLS]
+
+
+def test_a_sheet_the_xls_lacks_leaves_its_page_s_units_empty_and_says_so(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The six-sheet sample holds no sheet ``Page 11``."""
     *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr11_sr24", "wasde1026_xls")
     result = tasks.get_data(2026, 10, table="U.S. Wheat Supply and Use")
     assert {record.unit for record in result.data} == {None}
@@ -569,11 +589,14 @@ LARGEST_TABLE = "Reliability of October Projections"
 
 def sample_tables() -> dict[str, list[Any]]:
     """The records of October 2026's nine XML samples by ``table_label``, the XLS sample's block
-    titles read, as ``get_data`` reads a month and its ``table`` keeps one table."""
+    titles and the two XLS samples' units read, as ``get_data`` reads a month and its ``table``
+    keeps one table."""
     titles = read_block_titles(XLS_SAMPLE)
     tables: dict[str, list[Any]] = {}
     for sample in sorted((FILES / "wasde_xml").glob("sr*.xml")):
-        for record in parse_wasde_xml(sample, block_titles=titles):
+        plain = parse_wasde_xml(sample)
+        units = read_units(XLS_SAMPLE, plain) | read_units(US_SAMPLE, plain)
+        for record in parse_wasde_xml(sample, block_titles=titles, units=units):
             tables.setdefault(record.table_label, []).append(record)
     return tables
 
@@ -1937,6 +1960,7 @@ SAMPLED = [
     ("wasde1026_xml_sr11_sr24", SR11_SR24),
     ("wasde1026_xml_sr14", SR14),
     ("wasde1026_xls", XLS_SAMPLE),
+    ("wasde1026_xls_us_pages", US_SAMPLE),
 ]
 """The download fixtures whose body is a sample of the file, with that sample."""
 

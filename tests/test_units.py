@@ -1,13 +1,15 @@
 r"""The units of the U.S. pages, which the XML states for no row and the XLS prints in place.
 
-``read_units`` lays the XLS sample's sheets ``Page 12`` to ``Page 15`` beside the records of
-October 2026's XML samples of those pages (``tests/fixtures/files/README.md``), and
-``parse_wasde_xml`` gives each value the unit it reads, ``unit_source`` ``"xls"``. The rules'
-edges, a unit over columns, a unit in two cells, a size alone, a row in a unit of its own and
-a page whose values differ, are tested on small workbooks written in the test with xlwt,
-beside records built in the test; the refusals likewise, never on a fixture file. The eight
-workbooks of 2010 to 2026 that ``docs/upstream/OBSERVED.md`` lists ("Units of the U.S.
-pages") are not committed, so the rule is held against them there.
+``read_units`` lays the sheets of October 2026's two XLS samples, ``Page 12`` to ``Page 15``
+in the first and ``Page 11``, ``Page 16``, ``Page 17`` and ``Page 31`` to ``Page 34`` in the
+second, beside the records of the XML samples of those pages
+(``tests/fixtures/files/README.md``; no XML sample holds page 33), and ``parse_wasde_xml``
+gives each value the unit it reads, ``unit_source`` ``"xls"``. The rules' edges, a unit over
+columns, a unit in two cells, a size alone, a row in a unit of its own and a page whose values
+differ, are tested on small workbooks written in the test with xlwt, beside records built in
+the test; the refusals likewise, never on a fixture file. The eight workbooks of 2010 to 2026
+that ``docs/upstream/OBSERVED.md`` lists ("Units of the U.S. pages") are not committed, so the
+rule is held against them there.
 """
 
 from collections.abc import Mapping, Sequence
@@ -26,15 +28,29 @@ from xippios.usda.wasde.parse.wasde_xml import label
 FILES = Path(__file__).parent / "fixtures" / "files"
 SAMPLES = FILES / "wasde_xml"
 XLS_SAMPLE = FILES / "wasde_xls" / "wasde_text_page_8_page_12_page_13_page_14_page_15.xls"
-PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
-"""The XML sample that holds each of the pages whose sheets the XLS sample holds."""
+US_SAMPLE = FILES / "wasde_xls" / "page_11_page_16_page_17_page_31_page_32_page_33_page_34.xls"
+PAGE_OF = {
+    11: "sr11_sr24",
+    12: "sr12_sr37",
+    13: "sr13_sr34",
+    14: "sr14",
+    15: "sr15",
+    16: "sr09_sr16",
+    17: "sr17",
+    31: "sr31_sr32",
+    32: "sr31_sr32",
+    34: "sr13_sr34",
+}
+"""The XML sample that holds each of the U.S. pages whose sheets an XLS sample holds."""
 
 
 def read(page: int) -> list[WasdeRecord]:
-    """The records of the sample of ``page``, read with the XLS sample's titles and units."""
+    """The records of the sample of ``page``, read with the titles and the units of the XLS
+    sample that holds the page's sheet."""
     path = SAMPLES / f"{PAGE_OF[page]}.xml"
     titles = read_block_titles(XLS_SAMPLE)
-    units = read_units(XLS_SAMPLE, parse_wasde_xml(path))
+    workbook = XLS_SAMPLE if 12 <= page <= 15 else US_SAMPLE
+    units = read_units(workbook, parse_wasde_xml(path))
     found = parse_wasde_xml(path, block_titles=titles, units=units)
     return [record for record in found if record.page_title.endswith(f"- {page}")]
 
@@ -110,18 +126,116 @@ def test_page_15_s_blocks_take_three_units() -> None:
 
 def test_read_units_gives_a_unit_or_none_for_each_record_of_a_page() -> None:
     """One entry per page of the records that the workbook has a sheet of, one item per record
-    in their order; page 34 of the same sample has no sheet in the XLS sample."""
+    in their order: the first XLS sample gives pages 12 to 15, the second the other U.S. pages
+    that an XML sample holds."""
     records = [
         record
-        for case in ("sr12_sr37", "sr13_sr34", "sr14", "sr15")
+        for case in sorted(set(PAGE_OF.values()))
         for record in parse_wasde_xml(SAMPLES / f"{case}.xml")
     ]
-    units = read_units(XLS_SAMPLE, records)
-    assert sorted(units) == [12, 13, 14, 15]
-    assert unit_pages(records) == [12, 13, 14, 15, 34]
-    for page, found in units.items():
+    first, second = read_units(XLS_SAMPLE, records), read_units(US_SAMPLE, records)
+    assert sorted(first) == [12, 13, 14, 15]
+    assert sorted(second) == [11, 16, 17, 31, 32, 34]
+    assert unit_pages(records) == sorted(PAGE_OF)
+    for page, found in (first | second).items():
         held = [record for record in records if record.page_title.endswith(f"- {page}")]
         assert len(found) == len(held), page
+
+
+def groups_of(records: Sequence[WasdeRecord]) -> dict[str | None, set[str]]:
+    """The units of the records by their class as read, page 11's wheat by class."""
+    found: dict[str | None, set[str]] = {}
+    for record in records:
+        found.setdefault(record.attribute_group_label, set()).add(str(record.unit))
+    return found
+
+
+def test_page_11_s_classes_take_a_size_and_its_measure_in_two_cells() -> None:
+    """``Million`` and ``Bushels`` stand in two cells over the classes: one unit."""
+    page = read(11)
+    units = units_of([record for record in page if record.attribute_group is None])
+    assert units["Wheat", "Area Planted"] == {"Million Acres"}
+    assert units["Wheat", "Yield per Harvested Acre"] == {"Bushels"}
+    assert units["Wheat", "Production"] == {"Million Bushels"}
+    assert units["Wheat", "Avg. Farm Price ($/bu)"] == {"None"}
+    classes = groups_of([record for record in page if record.attribute_group is not None])
+    assert classes
+    assert all(units == {"Million Bushels"} for units in classes.values()), classes
+
+
+def test_page_16_s_units_go_on_after_a_comma() -> None:
+    """The U.S. table in raw value, Mexico's in actual weight, the ratio in none."""
+    page = read(16)
+    us = units_of([record for record in page if record.region_label == "U.S."])
+    mexico = units_of([record for record in page if record.region_label == "Mexico"])
+    assert us["Sugar", "Production"] == {"1,000 Short Tons, Raw Value"}
+    assert us["Sugar", "Stocks to Use Ratio"] == {"None"}
+    assert mexico["Sugar", "Production"] == {"1,000 Metric Tons, Actual Weight"}
+
+
+def test_page_17_s_bales_and_its_price() -> None:
+    units = units_of(read(17))
+    assert units["Cotton", "Planted"] == {"Million Acres"}
+    assert units["Cotton", "Yield per Harvested Acre"] == {"Pounds"}
+    assert units["Cotton", "Production"] == {"Million 480 Pound Bales"}
+    assert units["Cotton", "Avg. Farm Price"] == {"None"}
+
+
+def test_page_31_s_units_stand_over_their_columns() -> None:
+    """Page 31's records have no row label: each column's commodity takes the unit over it,
+    and beef, pork and the totals the row's one unit across columns, ``Million Pounds``."""
+    units = {commodity: units for (commodity, _), units in units_of(read(31)).items()}
+    assert units == {
+        "Beef": {"Million Pounds"},
+        "Pork": {"Million Pounds"},
+        "Red Meat": {"Million Pounds"},
+        "Broiler": {"Million Pounds"},
+        "Turkey": {"Million Pounds"},
+        "Total Poultry": {"Million Pounds"},
+        "Red Meat & Poultry": {"Million Pounds"},
+        "Egg": {"Mil doz"},
+        "Milk": {"Bil lbs", "Dol./cwt"},
+        "Steers": {"Dol./cwt"},
+        "Barrows and gilts": {"Dol./cwt"},
+        "Broilers": {"Cents/lb."},
+        "Turkeys": {"Cents/lb."},
+        "Eggs": {"Cents/doz."},
+    }
+
+
+def test_page_32_s_unit_brings_the_note_of_its_mark() -> None:
+    """The sheet prints `` Pounds /4`` after ``Million``: the unit keeps the mark, and each
+    record that takes it carries the footer's note ``4/``; ``Per Capita`` takes none."""
+    page = read(32)
+    note = WasdeFootnote(
+        on="unit",
+        mark="/4",
+        text="Carcass weight for red meats and certified ready-to-cook weight for poultry.",
+    )
+    capita = [record for record in page if record.attribute_label == "Per Capita"]
+    others = [record for record in page if record.attribute_label != "Per Capita"]
+    assert capita
+    assert others
+    assert {(record.unit, record.unit_label) for record in others} == {
+        ("Million Pounds /4", "Million Pounds")
+    }
+    assert all(record.footnotes[-1] == note for record in others)
+    assert {record.unit for record in capita} == {None}
+    assert not [n for record in capita for n in record.footnotes if n.on == "unit"]
+
+
+def test_page_34_s_prices_take_the_units_printed_over_them() -> None:
+    """Page 34's records name no commodity; its row labels are the products."""
+    units = {attribute: units for (_, attribute), units in units_of(read(34)).items()}
+    assert units == {
+        "Cheese": {"Dollars Per Pound"},
+        "Butter": {"Dollars Per Pound"},
+        "Nonfat Dry Milk": {"Dollars Per Pound"},
+        "Dry Whey": {"Dollars Per Pound"},
+        "Class III": {"Dollars Per Cwt"},
+        "Class IV": {"Dollars Per Cwt"},
+        "All Milk": {"Dollars Per Cwt"},
+    }
 
 
 def test_the_unit_pages_are_the_us_pages() -> None:
