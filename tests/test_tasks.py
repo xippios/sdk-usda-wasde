@@ -1201,6 +1201,21 @@ def test_where_both_pdfs_are_refused_the_refusal_is_0_3_0_s(respx_mock: respx.Mo
     )
 
 
+def test_a_report_pdf_named_by_the_caller_gives_way_to_no_other(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """``name`` reaches the report's PDF, and its refusal stands: 0.3.0 took no ``name``."""
+    june_2006(respx_mock)
+    report = cut_pdf(respx_mock, REPORT_2006)
+    revision = cut_pdf(respx_mock, REVISION_2006)
+    with pytest.raises(ValidationError) as caught:
+        tasks.get_report_text(2006, 6, release_id=95714, name="wasde-06-09-2006.pdf")
+    assert str(caught.value).startswith(
+        "wasde-06-09-2006.pdf of release 95714 was downloaded and could not be read: "
+    )
+    assert (sent_urls(report), sent_urls(revision)) == ([REPORT_2006], [])
+
+
 def test_august_2013_answers_from_its_file_without_a_prefix(replay_fixture: ReplayFixture) -> None:
     """Release 95621 lists ``ORIGwasde-08-12-2013.xml`` before ``wasde-08-12-2013.xml``, and
     the task reads the second, where 0.3.0 read the first, the same bytes
