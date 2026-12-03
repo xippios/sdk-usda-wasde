@@ -21,7 +21,7 @@ from xippios.core import NotFoundError, ValidationError
 
 from xippios.usda.wasde.models import WasdeXlsText
 from xippios.usda.wasde.parse import parse_wasde_xls
-from xippios.usda.wasde.parse.wasde_xls import TEXT_SHEET
+from xippios.usda.wasde.parse.wasde_xls import PLACEHOLDER, TEXT_SHEET
 
 SAMPLE = (
     Path(__file__).parent
@@ -123,17 +123,14 @@ JULY_2010 = SAMPLE.parent / "2010_07_wasde_text.xls"
 """July 2010's workbook cut to its sheet ``WASDE Text`` (``tests/fixtures/files/README.md``)."""
 
 
-def test_july_2010_s_sheet_holds_only_its_placeholder_and_no_narrative() -> None:
-    """Its one row, as xlrd reads it, is a placeholder sentence, which counts as no narrative,
-    so a task reads the release's PDF (https://github.com/xippios/sdk-usda-wasde/issues/62)."""
-    placeholder = "This is worksheet is a placeholder for the textual portion of the WASDE Report"
-    assert sheet_rows(JULY_2010) == [(0, placeholder)]
-    with pytest.raises(NotFoundError) as caught:
-        parse_wasde_xls(JULY_2010)
-    assert str(caught.value) == (
-        f"wasde.xls: the workbook's sheet 'WASDE Text' holds only its placeholder, "
-        f"{placeholder!r}, and no narrative; its sheets: WASDE Text"
-    )
+def test_july_2010_s_sheet_holds_only_its_placeholder_which_is_read_as_text() -> None:
+    """Its one row, as xlrd reads it, is a placeholder sentence, ``PLACEHOLDER``, which the
+    parser answers as any text, as 0.3.0 did; ``get_report_text`` reads such a sheet as no
+    narrative (https://github.com/xippios/sdk-usda-wasde/issues/62)."""
+    assert sheet_rows(JULY_2010) == [(0, PLACEHOLDER)]
+    assert parse_wasde_xls(JULY_2010) == [
+        WasdeXlsText(sheet=TEXT_SHEET, row=0, text=PLACEHOLDER, report_month=None)
+    ]
 
 
 def test_a_sheet_without_text_holds_no_narrative(tmp_path: Path) -> None:
