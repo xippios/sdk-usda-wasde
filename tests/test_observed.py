@@ -35,6 +35,13 @@ READ = re.compile(
 )
 """A row of the note "Older and revised files": an XML read whole, its form and its records."""
 
+WORKBOOK = re.compile(
+    r"^\| (?P<month>\d{4}-\d{2}) \| (?P<release>\d+) \| (?P<name>\S+\.xls) \| (?P<bytes>\d+) "
+    r"\| (?P<sha256>[0-9a-f]{64}) \|$",
+    re.MULTILINE,
+)
+"""A row of the note "Older and revised files": a workbook read, its bytes and sha256."""
+
 
 def text() -> str:
     return OBSERVED.read_text(encoding="utf-8")
@@ -105,6 +112,26 @@ def test_the_samples_of_older_months_are_cut_from_files_the_note_lists() -> None
     ]
     assert len(samples) == 4
     assert set(samples) <= listed
+
+
+def test_the_workbook_sample_of_july_2010_is_cut_from_the_workbook_the_note_lists() -> None:
+    """``wasde_xls/2010_07_wasde_text.xls``, by release, bytes and sha256, as the samples'
+    own table gives them."""
+    listed = {(row["release"], row["bytes"], row["sha256"]) for row in WORKBOOK.finditer(text())}
+    table = (ROOT / "tests" / "fixtures" / "files" / "README.md").read_text(encoding="utf-8")
+    cells = [[cell.strip() for cell in line.split("|")] for line in table.splitlines()]
+    (sample,) = [
+        tuple(row[i] for i in (2, 4, 5)) for row in cells if row[1:2] and "wasde_xls/20" in row[1]
+    ]
+    assert sample in listed
+
+
+def test_november_2019_s_three_releases_hold_one_xml_file() -> None:
+    """One name, one sha256 and one count of records: whichever release a call reads, the
+    records are those that 0.3.0 answered for the month."""
+    rows = [row for row in READ.finditer(text()) if row["month"] == "2019-11"]
+    assert sorted(row["release"] for row in rows) == ["95544", "95545", "95546"]
+    assert len({(row["name"], row["sha256"], row["records"]) for row in rows}) == 1
 
 
 def test_august_2013_s_two_xml_files_are_one_file() -> None:
