@@ -5,7 +5,9 @@ the recorded download of its XML, and the script's fixture step takes the respon
 downloaded, here one made in the test, and writes under ``tmp_path``, never under
 ``tests/fixtures/``. A sample that is not the whole file becomes the body, marked
 ``sample`` with the whole file's size and sha256, and core's ``write_fixture`` writes it
-(sdk-core ADR-0020, amendment 2026-11-18, point a; sdk-core ADR-0042, decision 4).
+(sdk-core ADR-0020, amendment 2026-11-18, point a; sdk-core ADR-0042, decision 4). A cut
+of each table's first groups is tested on small files written in the test and on October
+2026's sample of pages 8, 35 and 36.
 """
 
 import ast
@@ -22,6 +24,7 @@ from xippios.core import sync
 from xippios.core.testing import ReplayFixture, fixture_text, load_fixture, sent_urls
 
 from xippios.usda.wasde import _client
+from xippios.usda.wasde.parse import parse_wasde_xml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "cut_sample.py"
@@ -265,3 +268,136 @@ def test_the_script_imports_nothing_private_of_its_dependency() -> None:
     }
     esmis = {name for name in imported if name.startswith("xippios.usda.esmis")}
     assert esmis == {"xippios.usda.esmis"}, esmis
+
+
+def region(name: str, values: tuple[str, ...]) -> bytes:
+    """One region's group of a world table, as the indented files write it, with the row
+    labels it nests in a collection of its own.
+
+    The text built here is an input of the test, not an answer from ESMIS.
+    """
+    rows = b"".join(
+        b'\n              <m1_attribute_group attribute1="Row %d"><Cell cell_value1="%s" />'
+        b"</m1_attribute_group>" % (row, value.encode())
+        for row, value in enumerate(values, 1)
+    )
+    return (
+        b'\n          <m1_region_group region1="%s">\n            <m1_attribute_group_Collection>'
+        b"%s\n            </m1_attribute_group_Collection>\n          </m1_region_group>"
+        % (name.encode(), rows)
+    )
+
+
+def grouped(*regions: bytes) -> bytes:
+    """A file of one world page whose one table holds ``regions``, as the indented files write
+    it.
+
+    The text built here is an input of the test, not an answer from ESMIS.
+    """
+    return (
+        HEAD + b'  <sr18>\n    <Report Name="sr18" Report_Month="December 2024" '
+        b'page_title=" WASDE - 655 - 18" sub_report_title="World Wheat Supply and Use" '
+        b'sub_report_subtitle="(Million Metric Tons)">\n      <matrix1 region_header1="2022/23">\n'
+        b"        <m1_region_group_Collection>"
+        + b"".join(regions)
+        + b"\n        </m1_region_group_Collection>\n      </matrix1>\n    </Report>\n  </sr18>\n"
+        b"</Report>\n"
+    )
+
+
+WORLD = region("World", ("1", "2", "3"))
+CHINA = region("World Less China", ("4", "5", "6"))
+INDIA = region("India", ("7", "8", "9"))
+"""Three regions of three rows each: a table's groups, each holding a collection of its own."""
+
+
+def test_a_table_keeps_its_first_groups_as_the_file_writes_them() -> None:
+    """Each report item's collection keeps its first groups, byte for byte, each with what it
+    nests, and loses the others with the bytes before each; a collection inside a group stays
+    whole, and one with no more groups than asked for stays as it is."""
+    assert script.first_groups(grouped(WORLD, CHINA, INDIA), 2) == grouped(WORLD, CHINA)
+    assert script.first_groups(grouped(WORLD, CHINA, INDIA), 1) == grouped(WORLD)
+    assert script.first_groups(grouped(WORLD, CHINA), 2) == grouped(WORLD, CHINA)
+
+
+def test_a_file_on_one_line_keeps_its_first_groups() -> None:
+    """Most files stand on one line, with no byte between two elements
+    (``docs/upstream/OBSERVED.md``, "Line layout").
+
+    The text built here is an input of the test, not an answer from ESMIS.
+    """
+
+    def one_line(text: bytes) -> bytes:
+        return b"".join(line.strip() for line in text.splitlines())
+
+    whole, kept = one_line(grouped(WORLD, CHINA, INDIA)), one_line(grouped(WORLD))
+    assert script.first_groups(whole, 1) == kept
+
+
+def test_a_sample_cut_to_its_first_group_reads_as_its_own_first_records(tmp_path: Path) -> None:
+    """October 2026's sample of pages 8, 35 and 36, indented, cut to each table's first group:
+    every record it gives is the sample's own, in the sample's order, and every page stays.
+
+    The file written here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "cut.xml"
+    path.write_bytes(script.first_groups(SAMPLE.read_bytes(), 1))
+    whole, cut = parse_wasde_xml(SAMPLE), parse_wasde_xml(path)
+    assert 0 < len(cut) < len(whole)
+    rest = iter(whole)
+    assert all(any(record == other for other in rest) for record in cut), "the sample's own"
+    assert {r.page_title for r in cut} == {r.page_title for r in whole}
+
+
+def test_a_file_on_disk_is_cut_to_its_tables_first_groups(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+) -> None:
+    """``--groups`` cuts each table of the pages kept to its first groups, and the sample's
+    name and its row say how many."""
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    whole = grouped(WORLD, CHINA, INDIA)
+    kept = kept_file(tmp_path, whole)
+    argv = ["--release", "95483", *kept, "--keep", "sr18", "--groups", "2", "--prefix", "2024_12"]
+    assert script.main(argv) == 0
+    written = tmp_path / "files" / "wasde_xml" / "2024_12_sr18_first2.xml"
+    assert written.read_bytes() == grouped(WORLD, CHINA)
+    digest = hashlib.sha256(whole).hexdigest()
+    assert capsys.readouterr().out == (
+        f"| `wasde_xml/2024_12_sr18_first2.xml` | 95483 | {KEPT_URL} | {len(whole)} | {digest} "
+        f"| sr18, each table's first 2 groups | {FETCHED} |\n"
+    )
+    assert respx_mock.calls.call_count == 0
+
+
+def test_a_cut_whose_records_are_not_the_file_s_first_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The script reads the cut and the pages it was cut from, and writes nothing where a
+    record of the cut is not one of theirs in their order, here a cut that drops the first
+    region in place of the last."""
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    monkeypatch.setattr(script, "first_groups", lambda content, groups: grouped(CHINA, WORLD))
+    kept = kept_file(tmp_path, grouped(WORLD, CHINA, INDIA))
+    with pytest.raises(SystemExit, match="nothing written"):
+        script.main(["--release", "95483", *kept, "--keep", "sr18", "--groups", "2"])
+    assert not (tmp_path / "files").exists()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refused"),
+    [
+        (["--format", "xls", "--sheet", "Page 8", "--groups", "2"], "goes with --format xml"),
+        (["--keep", "sr18", "--groups", "0"], "keeps 1 group at least"),
+    ],
+    ids=["an XLS", "no group"],
+)
+def test_groups_go_with_an_xml_cut_and_keep_one_at_least(
+    capsys: pytest.CaptureFixture[str], arguments: list[str], refused: str
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        script.main(["--release", "95483", *arguments])
+    assert caught.value.code == 2, "argparse refuses the arguments"
+    assert f"--groups {refused}" in capsys.readouterr().err

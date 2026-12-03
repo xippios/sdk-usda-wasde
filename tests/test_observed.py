@@ -103,14 +103,15 @@ def test_an_xml_of_every_year_from_2010_on_was_read_whole() -> None:
 
 
 def test_the_samples_of_older_months_are_cut_from_files_the_note_lists() -> None:
-    """By release, bytes and sha256, as the samples' own table gives them."""
+    """By release, bytes and sha256, as the samples' own table gives them: the three older
+    forms', August 2013's and December 2024's."""
     listed = {(row["release"], row["bytes"], row["sha256"]) for row in READ.finditer(text())}
     table = (ROOT / "tests" / "fixtures" / "files" / "README.md").read_text(encoding="utf-8")
     cells = [[cell.strip() for cell in line.split("|")] for line in table.splitlines()]
     samples = [
         tuple(row[i] for i in (2, 4, 5)) for row in cells if row[1:2] and "wasde_xml/20" in row[1]
     ]
-    assert len(samples) == 4
+    assert len(samples) == 5
     assert set(samples) <= listed
 
 
