@@ -138,7 +138,7 @@ whose newest release is dated before the month, at most 24 pages, which reach ba
 empty list with a note, and a month after the latest release raises `NotFoundError` naming
 it. xippios-usda-esmis's client keeps ESMIS's answers for 300 seconds, so a second call of
 the month within that time reads only its files. Each call downloads the month's file and
-keeps nothing. The five tasks of a month take `release_id` and `name`, keyword-only, the words
+keeps nothing. The six tasks of a month take `release_id` and `name`, keyword-only, the words
 of xippios-usda-esmis's `download_release_file`: `release_id`, an id that `list_releases`
 gives, reads that release by its id and walks no list, 3 requests at most where the walk may
 take 27 (`get_report_text` 4 and 28, where a refused report PDF gives way to the PDF listed

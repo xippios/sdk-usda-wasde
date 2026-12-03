@@ -624,7 +624,7 @@ def test_an_older_reliability_page_s_subtitle_and_its_note_stand_on_its_records(
 
 
 def test_the_later_reliability_pages_have_no_subtitle() -> None:
-    """From October 2014 the reliability pages print no subtitle, so no record carries one."""
+    """From July 2011 the reliability pages print no subtitle, so no record carries one."""
     for case in (THIRD_FORM, "sr08_sr35_sr36", "sr12_sr37", REVISED):
         reliability = [r for r in records(case) if r.statistic is not None]
         assert reliability
