@@ -744,13 +744,13 @@ def test_a_statistic_of_a_name_not_known_is_refused(tmp_path: Path) -> None:
         parse_wasde_xml(path)
 
 
-def edited(tmp_path: Path, edit: Callable[[str], str]) -> Path:
-    """The October 2014 sample as ``edit`` changes it, a variant of a form not known.
+def edited(tmp_path: Path, case: str, edit: Callable[[str], str]) -> Path:
+    """The sample ``case`` as ``edit`` changes it, a variant of its form.
 
     The file written here is an input of the test, not an answer from ESMIS.
     """
     path = tmp_path / "wasde.xml"
-    text = (SAMPLES / f"{THIRD_FORM}.xml").read_text(encoding="utf-8-sig")
+    text = (SAMPLES / f"{case}.xml").read_text(encoding="utf-8-sig")
     changed_text = edit(text)
     assert changed_text != text
     path.write_text(changed_text, encoding="utf-8")
@@ -782,88 +782,143 @@ def twice(page: str) -> Callable[[str], str]:
     return lambda text: text.replace(page_of(text, page), page_of(text, page) * 2)
 
 
-def swapped(first: str, second: str) -> Callable[[str], str]:
-    """An edit that writes two neighbouring pages in the other order."""
+def last(page: str) -> Callable[[str], str]:
+    """An edit that moves one page after the file's last."""
 
     def edit(text: str) -> str:
-        both = page_of(text, first) + page_of(text, second)
-        return text.replace(both, page_of(text, second) + page_of(text, first))
+        found = page_of(text, page)
+        rest = text.replace(found, "")
+        end = rest.rindex("</Report>")
+        return rest[:end] + found + rest[end:]
 
     return edit
 
 
+def on(found: list[WasdeRecord], page: int) -> list[WasdeRecord]:
+    """The records of one printed page, which its ``page_title`` ends with."""
+    return [record for record in found if record.page_title.split("-")[-1].strip() == str(page)]
+
+
+TODAY = "sr08_sr35_sr36"
+"""October 2026's sample of pages 8, 35 and 36, of today's form."""
+
 VARIANTS = {
-    "page 35's average named as a layout text": (
-        on_page("sr35", r' average="', ' Textbox99="'),
-        r"sr35 table1: <region_group> gives the statistics \[.*\], where a row of pages 35 to 37 "
-        r"gives today's seven or the older six: against today's seven it lacks \['average'\]",
-    ),
-    "page 18's values as an element's text": (
-        on_page("sr18", r'<Cell cell_value\d+="([^"]*)" />', r"<Cell>\1</Cell>"),
-        r"sr18: <Cell> holds the text '196\.16', where the file states every value and label "
-        r"in an attribute",
-    ),
-    "one row's average named as a layout text": (
-        lambda text: text.replace(' average="', ' Textbox99="', 1),
-        r"sr35 table1: <region_group> gives the statistics .* it lacks \['average'\]",
-    ),
-    "one row with a statistic of the other form": (
-        lambda text: text.replace(' smallest="', ' max_below="', 1),
-        r"against today's seven it lacks \['smallest'\] and has \['max_below'\]",
-    ),
-    "one value as an element's text": (
-        lambda text: text.replace('<Cell cell_value1="196.16" />', "<Cell>196.16</Cell>", 1),
-        r"sr18: <Cell> holds the text '196\.16'",
-    ),
-    "a text between two pages": (
-        lambda text: text.replace("</sr18><sr35>", "</sr18>196.16<sr35>", 1),
-        r"sr18: the text '196\.16' stands after <sr18>",
-    ),
-    "page 18's values named as a layout text": (
-        on_page("sr18", r' cell_value\d+="', ' Textbox99="'),
-        r"sr18 matrix1: the report item gives no value",
-    ),
-    "a page without a report item": (
-        on_page("sr18", r'(?s)(<Report Name="sr18"[^>]*>).*(</Report>)', r"\1\2"),
-        r"sr18: the page's <Report> holds no report item",
-    ),
-    "an attribute on a page's element": (
-        lambda text: text.replace("<sr18>", '<sr18 cell_value1="7">', 1),
-        r"<sr18> has the attributes \['cell_value1'\], where a page's element has none",
-    ),
-    "a page under another element's name": (
-        lambda text: text.replace("<sr35>", "<sr53>", 1).replace("</sr35>", "</sr53>", 1),
-        r"sr35: <sr53> holds the page_title 'WASDE - 534 - 35', page 35, which stands in <sr35>",
+    "a root without a page": (
+        lambda text: re.sub(r'(?s)(<Report Name="wasde">).*(</Report>)\s*$', r"\1\2", text),
+        r"^wasde\.xml: the file holds no page$",
     ),
     "a page twice": (
         twice("sr36"),
         r"<sr36> follows <sr36>, where a file holds each page once, in order",
     ),
-    "two pages in the other order": (
-        swapped("sr35", "sr36"),
-        r"<sr35> follows <sr36>, where a file holds each page once, in order",
+    "page 8 after page 36": (
+        last("sr08"),
+        r"<sr08> follows <sr36>, where a file holds each page once, in order",
     ),
-    "no page": (
-        lambda text: re.sub(r'(?s)(<Report Name="wasde">).*(</Report>)$', r"\1\2", text),
-        r"^wasde\.xml: the file holds no page$",
+    "a text between two pages": (
+        lambda text: text.replace("</sr08>", "</sr08>x", 1),
+        r"sr08: the text 'x' stands after <sr08>, where the file states every value and label "
+        r"in an attribute",
+    ),
+    "an attribute on a page's element": (
+        lambda text: text.replace("<sr08>", '<sr08 a="1">', 1),
+        r"<sr08> has the attributes \['a'\], where a page's element has none",
+    ),
+    "a page under another page's element": (
+        lambda text: text.replace("<sr35>", "<sr53>", 1).replace("</sr35>", "</sr53>", 1),
+        r"sr35: <sr53> holds the page_title ' WASDE - 676 - 35', page 35, which stands in <sr35>",
+    ),
+    "page 35's average under a layout name": (
+        on_page("sr35", r' average="', ' Textbox99="'),
+        r"sr35 table1: <region_group> gives the statistics \[.*\], where a row of pages 35 to 37 "
+        r"gives today's seven or the older six: against today's seven it lacks \['average'\]",
+    ),
+    "one row with a statistic of the other form": (
+        lambda text: text.replace(' smallest="', ' max_below="', 1),
+        r"against today's seven it lacks \['smallest'\] and has \['max_below'\]",
+    ),
+    "page 8's values as an element's text": (
+        on_page("sr08", r'<Cell cell_value\d+="([^"]*)" />', r"<Cell>\1</Cell>"),
+        r"sr08: <Cell> holds the text '2858\.26', where the file states every value and label "
+        r"in an attribute",
+    ),
+    "one value as an element's text": (
+        lambda text: text.replace('<Cell cell_value1="2858.26" />', "<Cell>2858.26</Cell>", 1),
+        r"sr08: <Cell> holds the text '2858\.26'",
+    ),
+    "page 8's values under a layout name": (
+        on_page("sr08", r' cell_value\d+="', ' Textbox99="'),
+        r"sr08 matrix1: the report item gives no value",
+    ),
+    "a page without a report item": (
+        on_page("sr08", r'(?s)(<Report Name="sr08"[^>]*>).*(</Report>)', r"\1\2"),
+        r"sr08: the page's <Report> holds no report item",
     ),
 }
-"""Changes of October 2014's file that 0.3.0 refused with the whole month and this reader
-answered with a part of its pages, each with the refusal that names the page and what differs:
-the first two and a page left out (below) are the review's, built on the whole file in
+"""Changes of October 2026's sample, each with the refusal that names the page and what
+differs: the first five are the review's, built on November 2026's whole file in
 https://github.com/xippios/sdk-usda-wasde/pull/83, the others this change's own."""
+
+ANSWERED: dict[str, Callable[[list[WasdeRecord]], list[WasdeRecord]]] = {
+    "a root without a page": lambda found: [],
+    "a page twice": lambda found: found + on(found, 36),
+    "page 8 after page 36": lambda found: on(found, 35) + on(found, 36) + on(found, 8),
+    "a text between two pages": lambda found: found,
+    "an attribute on a page's element": lambda found: found,
+}
+"""What 0.3.0 answers for the review's five changes, from the sample's own records."""
 
 
 @pytest.mark.parametrize(("edit", "refused"), VARIANTS.values(), ids=VARIANTS.keys())
-def test_a_variant_of_a_form_not_known_is_refused_whole(
+def test_a_variant_is_refused_whole_where_its_pages_are_asked_for(
     tmp_path: Path, edit: Callable[[str], str], refused: str
 ) -> None:
-    """A file is read whole or refused, never a part of its pages.
+    """Asked for its pages, as the tasks ask a month's file for pages 8 to 37, a file is read
+    whole or refused, never a part of its pages; asked for none, it is answered as 0.3.0
+    answered it, since a refusal of a call answered before is breaking
+    (https://github.com/xippios/sdk-core/issues/657).
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    path = edited(tmp_path, TODAY, edit)
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(path, pages=(8, 35, 36))
+    assert isinstance(parse_wasde_xml(path), list)
+
+
+@pytest.mark.parametrize("name", ANSWERED)
+def test_without_pages_the_review_s_changes_are_answered_as_by_0_3_0(
+    tmp_path: Path, name: str
+) -> None:
+    """The file changed here is an input of the test, not an answer from ESMIS."""
+    edit, _ = VARIANTS[name]
+    assert parse_wasde_xml(edited(tmp_path, TODAY, edit)) == ANSWERED[name](records(TODAY))
+
+
+@pytest.mark.parametrize(
+    ("edit", "refused"),
+    [
+        (
+            on_page("sr35", r' average="', ' Textbox99="'),
+            r"sr35 table1: <region_group> gives the statistics .* it lacks \['average'\]",
+        ),
+        (
+            on_page("sr18", r'<Cell cell_value\d+="([^"]*)" />', r"<Cell>\1</Cell>"),
+            r"sr18: <Cell> holds the text '196\.16'",
+        ),
+    ],
+    ids=["page 35's average under a layout name", "page 18's values as an element's text"],
+)
+def test_a_variant_of_an_older_form_is_refused_whole_where_its_pages_are_asked_for(
+    tmp_path: Path, edit: Callable[[str], str], refused: str
+) -> None:
+    """The review's two changes of October 2014's whole file, on its sample, which 0.3.0
+    refused whole and this reader answered in part.
 
     The file changed here is an input of the test, not an answer from ESMIS.
     """
     with pytest.raises(ValidationError, match=refused):
-        parse_wasde_xml(edited(tmp_path, edit))
+        parse_wasde_xml(edited(tmp_path, THIRD_FORM, edit), pages=(18, 35, 36, 37))
 
 
 @pytest.mark.parametrize(
