@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-usda-wasde/issues/(\d+)")
 
 LEFT_OUT = {
-    17: "the XLS's page sheets, which print the unit of each row",
     30: "WAOB's archive of report data on www.usda.gov",
     31: "the TXT tables of the releases before July 2010",
     34: "the release dates that WAOB's WASDE page prints",
@@ -70,11 +69,12 @@ def test_each_choice_left_out_cites_its_public_issue() -> None:
 
 
 def test_the_scope_names_every_choice_left_out() -> None:
-    """The list cites the four issues of ``LEFT_OUT`` and no other: the TXT tables before July
-    2010, the XLS's page sheets, the archive of report data and WAOB's release dates. A
-    release or a file that the caller names, and August 2013's revision, are answered since
-    0.3.1 (https://github.com/xippios/sdk-usda-wasde/issues/16,
-    https://github.com/xippios/sdk-usda-wasde/issues/20)."""
+    """The list cites the three issues of ``LEFT_OUT`` and no other: the TXT tables before
+    July 2010, the archive of report data and WAOB's release dates. A release or a file that
+    the caller names, August 2013's revision and the units that the XLS's page sheets print
+    are answered since 0.3.1 (https://github.com/xippios/sdk-usda-wasde/issues/16,
+    https://github.com/xippios/sdk-usda-wasde/issues/20,
+    https://github.com/xippios/sdk-usda-wasde/issues/17)."""
     cited = {int(number) for item in left_out() for number in ISSUE.findall(item)}
     assert sorted(cited) == sorted(LEFT_OUT)
 

@@ -14,9 +14,12 @@ fixtures of the XML, whose bodies are samples of whole pages
 (``download_release_file/wasde1026_xml.json``, ``files/wasde_xml/sr08_sr35_sr36.xml``;
 ``wasde1026_xml_sr11_sr24.json``, ``sr11_sr24.xml``; ``wasde1026_xml_sr14.json``,
 ``sr14.xml``, cut on 2026-11-27), so a task replays as the parser reads that sample, the
-pages a task asks for of a month's file left to one test and to the live suite, and one of
-the XLS (``wasde1026_xls.json``), whose body is the six-sheet sample
-``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``. One test serves the
+pages a task asks for of a month's file left to one test and to the live suite, and two of
+the XLS: ``wasde1026_xls.json``, whose body is the six-sheet sample
+``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``, and
+``wasde1026_xls_us_pages.json``, whose body is the sample of the other U.S. pages' sheets,
+``files/wasde_xls/page_11_page_16_page_17_page_31_page_32_page_33_page_34.xls``, recorded on
+2026-12-03 from the same file. One test serves the
 sample of pages 31 and 32, ``files/wasde_xml/sr31_sr32.xml``, at the XML's URL in memory, as
 its helper says. The PDF path of
 ``get_report_text`` replays release 95659 of 2010-07 (``release_find_by_id/95659.json``)
@@ -86,6 +89,7 @@ from xippios.usda.wasde.parse import (
     parse_wasde_xls,
     parse_wasde_xml,
     read_block_titles,
+    read_units,
     wasde_xml,
 )
 from xippios.usda.wasde.parse.wasde_xls import PLACEHOLDER
@@ -98,6 +102,7 @@ SR11_SR24 = FILES / "wasde_xml" / "sr11_sr24.xml"
 SR14 = FILES / "wasde_xml" / "sr14.xml"
 SR31_SR32 = FILES / "wasde_xml" / "sr31_sr32.xml"
 XLS_SAMPLE = FILES / "wasde_xls" / "wasde_text_page_8_page_12_page_13_page_14_page_15.xls"
+US_SAMPLE = FILES / "wasde_xls" / "page_11_page_16_page_17_page_31_page_32_page_33_page_34.xls"
 PDF_SAMPLE = FILES / "wasde_pdf" / "wasde-07-09-2010.pdf"
 ESMIS = "https://esmis.nal.usda.gov"
 PAGE_0 = f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=0"
@@ -369,13 +374,17 @@ def test_a_task_dates_its_answer_by_the_oldest_of_its_reads(replay_fixture: Repl
 
 
 def test_get_data_names_pages_12_to_15_from_the_xls(replay_fixture: ReplayFixture) -> None:
-    """Page 14's record says ``xls`` where the replay serves the XLS sample."""
+    """Page 14's record says ``xls`` where the replay serves the XLS sample, and takes the
+    unit that the sample prints over its value."""
     *_, release, download, xls = replay_october(
         replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls"
     )
     result = tasks.get_data(2026, 10)
     titles = read_block_titles(XLS_SAMPLE)
-    assert result.data == parse_wasde_xml(SR14, block_titles=titles)
+    units = read_units(XLS_SAMPLE, parse_wasde_xml(SR14))
+    assert result.data == parse_wasde_xml(SR14, block_titles=titles, units=units)
+    assert "xls" in {record.unit_source for record in result.data}
+    assert result.meta.notes == []
     assert list(dict.fromkeys((r.commodity, r.commodity_source) for r in result.data)) == [
         ("TOTAL RICE", "xls"),
         ("LONG-GRAIN RICE", "xls"),
@@ -410,25 +419,133 @@ def test_get_data_names_pages_12_to_15_from_the_layout_without_an_xls(
     download = replay_fixture("download_release_file", "wasde1026_xml_sr14")
     result = tasks.get_data(2026, 10)
     assert {record.commodity_source for record in result.data} == {"layout"}
+    assert {record.unit for record in result.data} == {None}
     assert "xls_url" not in result.meta.request
+    assert result.meta.notes == [
+        "The units of page 14 are left empty: their XML states none, and the release's XLS "
+        "could not be read."
+    ], "the walk's page lists the XLS that the release's entry lacks: its download is refused"
     assert sent_urls(release) == [RELEASE], "the XML's; esmis's cache answers the XLS's"
     assert sent_urls(download) == [XML]
 
 
 @pytest.mark.parametrize("titles", [{14: ["ONE", "TWO"]}, {}], ids=["another-count", "none"])
-def test_an_xls_whose_titles_are_not_read_names_no_xls_url(
+def test_an_xls_whose_titles_and_units_are_not_read_names_no_xls_url(
     replay_fixture: ReplayFixture, monkeypatch: pytest.MonkeyPatch, titles: dict[int, list[str]]
 ) -> None:
-    """Every record says ``layout``, and the answer names no ``xls_url``: no record read it.
+    """Every record says ``layout`` and has no unit, and the answer names no ``xls_url``: no
+    record read it.
 
-    Each answer of ``read_block_titles`` here is an input of the test, not an answer from ESMIS.
+    Each answer of ``read_block_titles`` and ``read_units`` here is an input of the test, not
+    an answer from ESMIS.
     """
     monkeypatch.setattr(tasks, "read_block_titles", lambda path: titles)
+    monkeypatch.setattr(tasks, "read_units", lambda path, records: {})
     *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
     result = tasks.get_data(2026, 10)
     assert {record.commodity_source for record in result.data} == {"layout"}
+    assert {record.unit_source for record in result.data} == {None}
     assert "xls_url" not in result.meta.request
     assert sent_urls(xls) == [XLS], "the XLS was downloaded and could not be read"
+
+
+def test_an_xls_read_for_its_units_alone_names_xls_url(
+    replay_fixture: ReplayFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where the titles give no page as many as its tables, the units still read the XLS.
+
+    The answer of ``read_block_titles`` here is an input of the test, not an answer from ESMIS.
+    """
+    monkeypatch.setattr(tasks, "read_block_titles", lambda path: {})
+    replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
+    result = tasks.get_data(2026, 10)
+    assert {record.commodity_source for record in result.data} == {"layout"}
+    assert "xls" in {record.unit_source for record in result.data}
+    assert result.meta.request["xls_url"] == XLS
+
+
+UNITS_LEFT = "The units of page 14 are left empty: their XML states none, and "
+"""The opening of the note of page 14's units, where the XLS gives none."""
+
+
+def test_a_release_without_an_xls_leaves_the_units_empty_and_says_so(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """``release_id`` reads the release's own entry, which here lists no XLS."""
+    without_xls(respx_mock)
+    replay_fixture("download_release_file", "wasde1026_xml_sr14")
+    result = tasks.get_data(2026, 10, release_id=796099)
+    assert {record.unit for record in result.data} == {None}
+    assert result.meta.notes == [f"{UNITS_LEFT}the release lists no XLS, whose sheets print them."]
+
+
+def unreadable(path: object, records: object) -> dict[int, list[str | None]]:
+    """A workbook that xlrd cannot read, as ``read_units`` refuses it: an input of the test."""
+    raise ValidationError("wasde.xls: not a workbook xlrd reads: XLRDError: test", raw="test")
+
+
+@pytest.mark.parametrize(
+    ("read", "why"),
+    [
+        (lambda path, records: {}, "wasde1026.xls does not print their values as their XML does."),
+        (unreadable, "the release's XLS could not be read."),
+    ],
+    ids=["not-printed", "unreadable"],
+)
+def test_an_xls_that_gives_no_unit_leaves_them_empty_and_says_why(
+    replay_fixture: ReplayFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    read: Callable[..., dict[int, list[str | None]]],
+    why: str,
+) -> None:
+    """Each ``read_units`` here is an input of the test, not an answer from ESMIS."""
+    monkeypatch.setattr(tasks, "read_units", read)
+    replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
+    result = tasks.get_data(2026, 10)
+    assert {record.unit for record in result.data} == {None}
+    assert result.meta.notes == [f"{UNITS_LEFT}{why}"]
+
+
+def test_get_data_reads_the_xls_for_the_units_of_a_us_page_alone(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Page 11 names no commodity from the XLS, and its records ask the XLS for their units,
+    which the sample of the U.S. pages' sheets gives."""
+    *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr11_sr24", "wasde1026_xls_us_pages")
+    result = tasks.get_data(2026, 10, table="U.S. Wheat Supply and Use")
+    units = read_units(US_SAMPLE, parse_wasde_xml(SR11_SR24))
+    kept = parse_wasde_xml(SR11_SR24, units=units)
+    assert result.data == [r for r in kept if r.table_label == "U.S. Wheat Supply and Use"]
+    assert {record.commodity_source for record in result.data} == {"title"}
+    assert {record.unit for record in result.data} >= {"Million Acres", "Million Bushels", None}
+    assert result.meta.request["xls_url"] == XLS
+    assert result.meta.notes == []
+    assert sent_urls(xls) == [XLS]
+
+
+def test_a_sheet_the_xls_lacks_leaves_its_page_s_units_empty_and_says_so(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The six-sheet sample holds no sheet ``Page 11``."""
+    *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr11_sr24", "wasde1026_xls")
+    result = tasks.get_data(2026, 10, table="U.S. Wheat Supply and Use")
+    assert {record.unit for record in result.data} == {None}
+    assert "xls_url" not in result.meta.request
+    assert result.meta.notes == [
+        "The units of page 11 are left empty: their XML states none, and wasde1026.xls does "
+        "not print their values as their XML does."
+    ]
+    assert sent_urls(xls) == [XLS]
+
+
+def test_get_data_reads_no_xls_where_its_filters_keep_no_us_page(
+    replay_fixture: ReplayFixture,
+) -> None:
+    *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr11_sr24", "wasde1026_xls")
+    result = tasks.get_data(2026, 10, region="World")
+    assert result.data
+    assert result.meta.notes == []
+    assert sent_urls(xls) == []
 
 
 @pytest.mark.parametrize(
@@ -472,11 +589,14 @@ LARGEST_TABLE = "Reliability of October Projections"
 
 def sample_tables() -> dict[str, list[Any]]:
     """The records of October 2026's nine XML samples by ``table_label``, the XLS sample's block
-    titles read, as ``get_data`` reads a month and its ``table`` keeps one table."""
+    titles and the two XLS samples' units read, as ``get_data`` reads a month and its ``table``
+    keeps one table."""
     titles = read_block_titles(XLS_SAMPLE)
     tables: dict[str, list[Any]] = {}
     for sample in sorted((FILES / "wasde_xml").glob("sr*.xml")):
-        for record in parse_wasde_xml(sample, block_titles=titles):
+        plain = parse_wasde_xml(sample)
+        units = read_units(XLS_SAMPLE, plain) | read_units(US_SAMPLE, plain)
+        for record in parse_wasde_xml(sample, block_titles=titles, units=units):
             tables.setdefault(record.table_label, []).append(record)
     return tables
 
@@ -493,17 +613,19 @@ WORLD_COTTON = "World Cotton Supply and Use"
 each value"). No sample holds those pages."""
 
 WHOLE_MONTHS = {
-    "2020-10": (588, 525_895),
-    "2022-09": (588, 526_714),
-    "2024-12": (588, 524_800),
-    "2025-05": (588, 521_162),
+    "2020-10": (588, 537_067),
+    "2022-09": (588, 537_886),
+    "2024-12": (588, 535_972),
+    "2025-05": (588, 532_334),
 }
 """``World Cotton Supply and Use`` in four of the files that ``docs/upstream/OBSERVED.md``
 records as read whole ("Older and revised files"), 2022-09's the largest of them all, by its
 records and their bytes as ``compact_bytes`` counts them, measured offline on those files with
 the XLS sample's block titles, as ``sample_tables`` reads the samples: the largest table of
-each month, of 34, and until December 2018 of 560 records. The files are not committed, so the
-measure stands here as it was read."""
+each month, of 34, and until December 2018 of 560 records. Each record's ``unit_source``,
+``null`` on these world pages, adds 19 bytes, 11,172 to the table: 2022-09's was measured
+again with it, and the other three are their measure before it with those bytes added. The
+files are not committed, so the measure stands here as it was read."""
 
 REGION_ROWS = 28
 """The records of one region in ``World Cotton Supply and Use``: 21 regions of 28 each in the
@@ -567,7 +689,7 @@ def test_get_data_s_cap_holds_the_longest_title_of_october_2026() -> None:
 @pytest.mark.parametrize("month", sorted(WHOLE_MONTHS))
 def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> None:
     """The bytes: the measure the cap is held against, ``World Cotton Supply and Use`` in the
-    months read whole, at most 526,714 bytes, which 655,360 bytes hold with its ``meta`` and
+    months read whole, at most 537,886 bytes, which 655,360 bytes hold with its ``meta`` and
     more than a fifth to spare (sdk-core ADR-0038, decision 4)."""
     cap = tasks.MCP_CAPS["get_data"]
     records, size = WHOLE_MONTHS[month]
@@ -579,7 +701,7 @@ def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> 
 def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
     """The samples' measure, beside the whole months': every table of the nine samples of
     October 2026, pages 8, 9, 11 to 17, 24, 31, 32 and 34 to 37, by its records and their
-    bytes. The largest by bytes is page 35's, 252 records of 333,403 bytes, as in the whole
+    bytes. The largest by bytes is page 35's, 252 records of 338,191 bytes, as in the whole
     months, and the longest ``U.S. Meats Supply and Use``, 280 records; each comes whole."""
     cap = tasks.MCP_CAPS["get_data"]
     tables = sample_tables()
@@ -587,7 +709,7 @@ def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
     largest = max(sizes, key=lambda table: sizes[table][1])
     longest = max(sizes, key=lambda table: sizes[table][0])
     assert (len(tables), sum(count for count, _ in sizes.values())) == (20, 2649)
-    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 333_403)), "as the docstring says"
+    assert (largest, sizes[largest]) == (LARGEST_TABLE, (252, 338_191)), "as the docstring says"
     assert (longest, sizes[longest][0]) == ("U.S. Meats Supply and Use", 280)
     for table, records in tables.items():
         assert "note" not in json.loads(cap_result(records, cap)), f"{table} comes whole"
@@ -643,8 +765,8 @@ async def test_get_data_answers_the_largest_table_whole_over_mcp(
 @pytest.mark.anyio
 async def test_page_14_s_records_say_their_basis_over_mcp(replay_fixture: ReplayFixture) -> None:
     """Page 14's subtitle, the basis of its U.S. rice figures, the last of each record's
-    footnotes, a note without a mark, and its ``unit`` empty
-    (https://github.com/xippios/sdk-usda-wasde/issues/76)."""
+    footnotes, a note without a mark (https://github.com/xippios/sdk-usda-wasde/issues/76),
+    and its ``unit`` the XLS's, empty where the row prints its own."""
     replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
     arguments = {"year": 2026, "month": 10, "table": RICE}
     payload = await mcp_call(server, "usda_wasde_get_data", arguments)
@@ -652,7 +774,12 @@ async def test_page_14_s_records_say_their_basis_over_mcp(replay_fixture: Replay
     assert len(payload["data"]) == 148
     basis = {"on": "table", "mark": None, "text": "(Rough Equivalent of Rough and Milled Rice)"}
     assert [row["footnotes"][-1] for row in payload["data"]] == [basis] * 148
-    assert {row["unit"] for row in payload["data"]} == {None}
+    assert {(row["unit"], row["unit_source"]) for row in payload["data"]} == {
+        ("Million Acres", "xls"),
+        ("Pounds", "xls"),
+        ("Million Hundredweight", "xls"),
+        (None, None),
+    }
 
 
 @pytest.mark.anyio
@@ -953,7 +1080,7 @@ def test_list_attributes_answers_the_month_s_row_labels(replay_fixture: ReplayFi
     assert {record.attribute_label for record in kept.data} == {"Ending Stocks"}
     assert {record.table_label for record in kept.data} == {"U.S. Wheat Supply and Use", rice}
     assert len(kept.data) == 50
-    assert sent_urls(xls) == [], "no record of pages 12 to 15, so no XLS is read"
+    assert sent_urls(xls) == [XLS], "page 11's records ask the XLS for their units"
 
 
 def meats_of_october_2026(respx_mock: respx.MockRouter) -> respx.Route:
@@ -1833,6 +1960,7 @@ SAMPLED = [
     ("wasde1026_xml_sr11_sr24", SR11_SR24),
     ("wasde1026_xml_sr14", SR14),
     ("wasde1026_xls", XLS_SAMPLE),
+    ("wasde1026_xls_us_pages", US_SAMPLE),
 ]
 """The download fixtures whose body is a sample of the file, with that sample."""
 

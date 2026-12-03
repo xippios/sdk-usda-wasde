@@ -9,8 +9,10 @@ to 15 and no region on the U.S. pages, the record reads it elsewhere and says wh
 region comes from the table's title (``region_source``), and a commodity from the title,
 from the same release's XLS or, where neither gives it, from the fixed table of the report's
 layout, ``parse.wasde_xml.LAYOUT`` (``commodity_source``; sdk-core ADR-0060, decision 7,
-amendment 2026-11-29; sdk-core ADR-0020, amendment 2026-11-24). No record names a page's
-element or a matrix of the file (``sr12``, ``matrix2``).
+amendment 2026-11-29; sdk-core ADR-0020, amendment 2026-11-24). On the U.S. pages, whose XML
+states no unit per row, a value's unit comes from the same release's XLS
+(``unit_source``; sdk-core ADR-0060, decision 7). No record names a page's element or a
+matrix of the file (``sr12``, ``matrix2``).
 
 ``Release`` is ESMIS's release of WASDE, projected from ``xippios-usda-esmis``'s model
 (sdk-core ADR-0021). ``WasdeRecord`` is one value of a release's tables, read from its
@@ -34,6 +36,7 @@ __all__ = [
     "FootnoteOn",
     "RegionSource",
     "Release",
+    "UnitSource",
     "WasdeAttribute",
     "WasdeCommodity",
     "WasdeFootnote",
@@ -48,6 +51,10 @@ CommoditySource = Literal["title", "xls", "layout"]
 """Where a record's ``commodity`` was read where its value's path in the XML states none:
 the table's title, the block title of the same release's XLS, or the fixed table of the
 report's layout (``parse.wasde_xml.LAYOUT``)."""
+
+UnitSource = Literal["xls"]
+"""Where a record's ``unit`` was read where the XML states none for its row: the unit the
+same release's XLS prints over the value on a U.S. page (``parse.wasde_xls.read_units``)."""
 
 RegionSource = Literal["title"]
 """Where a record's ``region`` was read where its value's path in the XML states none: the
@@ -197,9 +204,17 @@ class WasdeRecord(UpstreamModel):
             on the reliability pages, for ``average``, ``smallest`` and ``largest``, and from
             July 2010 to April 2011 at least for ``average_difference``, ``max_below`` and
             ``max_above``, the nearest ``commodity_label`` of the table at or before the
-            value (``"Million Bushels"``); ``None`` on the U.S. pages, whose XML states no
-            unit per row.
+            value (``"Million Bushels"``); on the U.S. pages (11 to 17, 31 to 34), whose XML
+            states no unit per row, the unit the same release's XLS prints over the value,
+            as ``unit_source`` says, its cells joined by one space where the sheet prints it
+            in two (``"Million Hundredweight"``), and ``None`` where the row's label says
+            that it has a unit of its own (``"Avg. Farm Price ($/bu)  2/"``, ``"Stocks to
+            Use Ratio"``, ``"Per Capita"``) or the XLS was not read.
         unit_label: ``unit`` as read, e.g. ``"(Million Metric Tons)"``.
+        unit_source: ``None``, the default, where the XML states the unit or no unit is
+            read, so a record of 0.3.0's fields still validates; ``"xls"`` where it is the
+            unit that the same release's XLS prints over the value on a U.S. page
+            (``"Million Acres"`` over page 12's ``Area Planted``).
         value: The value as printed, e.g. ``"2,141"``, ``"-4"``, ``"10.45 *"``, ``"3/"``.
         value_number: ``value`` as a number, its thousands separators and its marks left
             out: ``Decimal("2141")``, ``Decimal("10.45")`` for ``"10.45 *"``; ``None``
@@ -235,6 +250,7 @@ class WasdeRecord(UpstreamModel):
     statistic: str | None
     unit: str | None
     unit_label: str | None
+    unit_source: UnitSource | None = None
     value: str
     value_number: Decimal | None
     footnotes: list[WasdeFootnote]
