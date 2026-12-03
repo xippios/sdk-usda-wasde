@@ -8,9 +8,10 @@ October 2026's workbook cut to six sheets. The tests assert the record's shape a
 the file prints, never a size: the fields and their readings, where a commodity and a region
 come from, the fixed table of the layout against the block titles that
 ``docs/upstream/OBSERVED.md`` lists and against the XLS sample, the footnotes and their texts,
-the value with its number, the reliability records and their carried unit, that every value
-attribute of a sample, and nothing else, gives a record, and for the three older forms where
-pages 35 to 37 state their title, month and notes. The refusals are tested on small XML texts
+a subtitle that is no record's unit among them, the value with its number, the reliability
+records and their carried unit, that every value attribute of a sample, and nothing else,
+gives a record, and for the three older forms where pages 35 to 37 state their title, month
+and notes. The refusals are tested on small XML texts
 written in the test or on a sample changed in it, never on a fixture file.
 """
 
@@ -449,6 +450,46 @@ def test_a_projected_quarter_carries_its_note() -> None:
         assert starred == ([("forecast_month", "Projection.")] if projected else [])
 
 
+RICE_BASIS = WasdeFootnote(
+    on="table", mark=None, text="(Rough Equivalent of Rough and Milled Rice)"
+)
+"""Page 14's subtitle as a note without a mark, as printed but for the space before it."""
+
+
+def test_page_14_s_subtitle_stands_after_each_record_s_footnotes() -> None:
+    """Page 14 states the basis of its U.S. rice figures in its subtitle alone, which no record
+    reads as its unit, since the page has unit rows: each of its records carries it once, after
+    the footnotes that 0.3.0 gave, and ``unit`` stays ``None``
+    (https://github.com/xippios/sdk-usda-wasde/issues/76)."""
+    rice = records("sr14")
+    assert len(rice) == 148
+    assert {record.unit for record in rice} == {None}
+    for record in rice:
+        assert record.footnotes[-1] == RICE_BASIS
+        assert RICE_BASIS not in record.footnotes[:-1]
+    first = rice[0].footnotes
+    assert first[:2] == [
+        WasdeFootnote(on="table", mark=None, text="Note: Totals may not add due to rounding."),
+        WasdeFootnote(on="table", mark="1/", text="Marketing year beginning August 1."),
+    ], "the table's note and its title's mark stand first, as before"
+
+
+def test_a_subtitle_read_as_the_unit_is_no_note() -> None:
+    """Pages 8, 9 and 18 read their subtitles as the unit of their tables' values, so no record
+    carries one among its footnotes."""
+    for case, subtitles in (
+        ("sr08_sr35_sr36", {"Million Metric Tons"}),
+        ("sr09_sr16", {"Million Metric Tons", "Million 480-lb. Bales"}),
+        (FIRST_FORM, {"(Million Metric Tons)"}),
+        (THIRD_FORM, {"(Million Metric Tons)"}),
+    ):
+        tables = [record for record in records(case) if record.statistic is None]
+        assert {record.unit for record in tables} >= subtitles
+        assert not [
+            note for record in tables for note in record.footnotes if note.text in subtitles
+        ], case
+
+
 def test_the_reliability_rows_give_one_record_per_statistic() -> None:
     reliability = [r for r in records("sr08_sr35_sr36") if r.statistic is not None]
     assert {r.statistic for r in reliability} == STATISTICS
@@ -524,6 +565,75 @@ def test_an_older_form_s_notes_stand_on_the_records_of_their_page() -> None:
     assert (third.footnotes[0].text or "").startswith("See pages 35 and 36 for record of")
     milk = [r for r in records(FIRST_FORM) if r.commodity == "Milk"]
     assert (milk[0].footnotes[0].text or "").startswith("See pages 35 and 36"), "the last table"
+
+
+YEARS = "Differences between projected & final estimate, 1981/82-2009/10"
+"""The subtitle of pages 35 to 37 from July 2010 to April 2011 at least, before its mark."""
+
+
+@pytest.mark.parametrize(
+    ("case", "on_36", "on_37"),
+    [
+        (
+            FIRST_FORM,
+            "Final estimate for 1981/82-2008/09 is defined as the first November estimate\r\n"
+            "following the marketing year, and for 2009/10 last month's estimate.",
+            "Final estimate for 1981/82-2008/09 is defined as the first November estimate "
+            "following the marketing year, and for 2009/10 last month's estimate.",
+        ),
+        (
+            SECOND_FORM,
+            "Final estimate for 1981/82-2009/10 is defined as the first November estimate "
+            "following the marketing year.",
+            "Final estimate for 1981/82-2009/10 is defined as the first November estimate "
+            "following the marketing year.",
+        ),
+    ],
+    ids=["July 2010", "April 2011"],
+)
+def test_an_older_reliability_page_s_subtitle_and_its_note_stand_on_its_records(
+    case: str, on_36: str, on_37: str
+) -> None:
+    """Pages 35 to 37 print the years they cover in a subtitle with a mark, ``1/`` on pages 35
+    and 36 and ``2/`` on page 37, which their statistics never read as a unit: each record, page
+    37's animal products among them, carries the subtitle as printed, then the note of its mark,
+    which page 35 leaves to page 36, as it does for its other marks
+    (https://github.com/xippios/sdk-usda-wasde/issues/85)."""
+    page = {
+        number: [r for r in records(case) if r.page_title.endswith(f" {number}")]
+        for number in (35, 36, 37)
+    }
+    assert {number: len(found) for number, found in page.items()} == {35: 216, 36: 144, 37: 180}
+    noted = {
+        35: [
+            WasdeFootnote(on="table", mark=None, text=f"{YEARS} 1/"),
+            WasdeFootnote(on="table", mark="1/", text=None),
+        ],
+        36: [
+            WasdeFootnote(on="table", mark=None, text=f"{YEARS} 1/"),
+            WasdeFootnote(on="table", mark="1/", text=on_36),
+        ],
+        37: [
+            WasdeFootnote(on="table", mark=None, text=f"{YEARS} 2/"),
+            WasdeFootnote(on="table", mark="2/", text=on_37),
+        ],
+    }
+    for number, found in page.items():
+        assert {tuple(record.footnotes[-2:]) for record in found} == {tuple(noted[number])}
+    assert {r.unit for r in page[35]} == {None}, "the subtitle is no record's unit"
+
+
+def test_the_later_reliability_pages_have_no_subtitle() -> None:
+    """From October 2014 the reliability pages print no subtitle, so no record carries one."""
+    for case in (THIRD_FORM, "sr08_sr35_sr36", "sr12_sr37", REVISED):
+        reliability = [r for r in records(case) if r.statistic is not None]
+        assert reliability
+        assert not [
+            note
+            for record in reliability
+            for note in record.footnotes
+            if (note.text or "").startswith("Differences between")
+        ], case
 
 
 def test_the_first_form_s_statistics_are_read_under_their_own_names() -> None:

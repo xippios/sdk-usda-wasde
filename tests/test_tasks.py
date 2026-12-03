@@ -16,7 +16,9 @@ fixtures of the XML, whose bodies are samples of whole pages
 ``sr14.xml``, cut on 2026-11-27), so a task replays as the parser reads that sample, the
 pages a task asks for of a month's file left to one test and to the live suite, and one of
 the XLS (``wasde1026_xls.json``), whose body is the six-sheet sample
-``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``. The PDF path of
+``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``. One test serves the
+sample of pages 31 and 32, ``files/wasde_xml/sr31_sr32.xml``, at the XML's URL in memory, as
+its helper says. The PDF path of
 ``get_report_text`` replays release 95659 of 2010-07 (``release_find_by_id/95659.json``)
 and the download of its PDF, whole (``download_release_file/wasde-07-09-2010_pdf.json``).
 Every tool is called end to end through the MCP server.
@@ -45,7 +47,13 @@ import pytest
 import respx
 from pydantic import TypeAdapter
 from pydantic_core import to_jsonable_python
-from xippios.core import InvalidRequestError, NotFoundError, RetryPolicy, ValidationError
+from xippios.core import (
+    InvalidRequestError,
+    NotFoundError,
+    ResultCap,
+    RetryPolicy,
+    ValidationError,
+)
 from xippios.core.mcp import ToolSet, build_server, cap_result
 from xippios.core.pagination import fetch_pages
 from xippios.core.testing import (
@@ -61,11 +69,18 @@ from xippios.usda.esmis import tasks as esmis
 from xippios.usda.esmis.models import Release as EsmisRelease
 from xippios.usda.esmis.models import ReleaseFile, ReleaseResults
 
+from xippios.usda import wasde
 from xippios.usda.wasde import _client, tasks
 from xippios.usda.wasde import mcp as wasde_mcp
 from xippios.usda.wasde._client import SOURCE
 from xippios.usda.wasde.mcp import server
-from xippios.usda.wasde.models import Release, WasdeCommodity, WasdeRegion, WasdeTable
+from xippios.usda.wasde.models import (
+    Release,
+    WasdeAttribute,
+    WasdeCommodity,
+    WasdeRegion,
+    WasdeTable,
+)
 from xippios.usda.wasde.parse import (
     parse_wasde_pdf,
     parse_wasde_xls,
@@ -81,6 +96,7 @@ FILES = FIXTURES / "files"
 SAMPLE = FILES / "wasde_xml" / "sr08_sr35_sr36.xml"
 SR11_SR24 = FILES / "wasde_xml" / "sr11_sr24.xml"
 SR14 = FILES / "wasde_xml" / "sr14.xml"
+SR31_SR32 = FILES / "wasde_xml" / "sr31_sr32.xml"
 XLS_SAMPLE = FILES / "wasde_xls" / "wasde_text_page_8_page_12_page_13_page_14_page_15.xls"
 PDF_SAMPLE = FILES / "wasde_pdf" / "wasde-07-09-2010.pdf"
 ESMIS = "https://esmis.nal.usda.gov"
@@ -146,10 +162,11 @@ def replay_october(replay_fixture: ReplayFixture, *downloads: str) -> list[respx
     ]
 
 
-def test_the_package_answers_six_tasks_and_no_bulk_one() -> None:
+def test_the_package_answers_seven_tasks_and_no_bulk_one() -> None:
     assert tasks.__all__ == [
         "get_data",
         "get_report_text",
+        "list_attributes",
         "list_commodities",
         "list_regions",
         "list_releases",
@@ -157,6 +174,8 @@ def test_the_package_answers_six_tasks_and_no_bulk_one() -> None:
     ]
     assert not tasks.BULK_TASKS
     assert set(tasks.MCP_CAPS) == {"get_data"}, "get_data's cap alone; the rest keep core's"
+    assert wasde.__all__ == ["__version__", *tasks.__all__], "conventions §2"
+    assert all(getattr(wasde, name) is getattr(tasks, name) for name in tasks.__all__)
 
 
 def test_the_tasks_take_year_and_month_first_and_the_rest_by_keyword() -> None:
@@ -170,8 +189,10 @@ def test_the_tasks_take_year_and_month_first_and_the_rest_by_keyword() -> None:
     lists = f"(year: int, month: int, *, search: str | None = None, {chosen})"
     assert {name: arguments(name) for name in tasks.__all__} == {
         "get_data": "(year: int, month: int, *, commodity: str | None = None, "
-        f"region: str | None = None, table: str | None = None, {chosen})",
+        "region: str | None = None, table: str | None = None, attribute: str | None = None, "
+        f"{chosen})",
         "get_report_text": f"(year: int, month: int, *, {chosen})",
+        "list_attributes": lists,
         "list_commodities": lists,
         "list_regions": lists,
         "list_releases": "(*, since: datetime.date | None = None, "
@@ -207,6 +228,7 @@ MOST_BESIDE_THE_WALK = {
     "list_tables": 2,
     "list_commodities": 3,
     "list_regions": 2,
+    "list_attributes": 2,
     "get_report_text": 4,
 }
 """The requests a month's task sends beside its walk: the release and each file it can read,
@@ -417,12 +439,19 @@ def test_an_xls_whose_titles_are_not_read_names_no_xls_url(
         ({"region": "U.S."}, 148, True),
         ({"table": "World Wheat Supply and Use"}, 0, False),
         ({"commodity": "Long-Grain Rice"}, 0, True),
+        ({"attribute": "Ending Stocks"}, 12, True),
+        ({"attribute": "  Ending Stocks"}, 0, False),
+        ({"attribute": "Ending Stocks", "commodity": "TOTAL RICE"}, 4, True),
     ],
 )
 def test_get_data_s_filters_compare_the_labels(
     replay_fixture: ReplayFixture, filters: dict[str, Any], count: int, xls_read: bool
 ) -> None:
-    """Equality with the record's ``_label``, after the fetch; a filter nothing matches is []."""
+    """Equality with the record's ``_label``, after the fetch; a filter nothing matches is [].
+
+    ``attribute`` compares ``attribute_label``, so page 14's printed ``"  Ending Stocks"``
+    matches nothing, and, as ``table`` and ``region`` do, it spares the XLS where it keeps no
+    record of pages 12 to 15 (https://github.com/xippios/sdk-usda-wasde/issues/32)."""
     *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
     result = tasks.get_data(2026, 10, **filters)
     assert len(result.data) == count
@@ -515,10 +544,12 @@ def test_get_data_has_an_unpaged_cap_that_names_its_filters() -> None:
         "table",
         "commodity",
         "region",
+        "attribute",
         "_label",
         "usda_wasde_list_tables",
         "usda_wasde_list_commodities",
         "usda_wasde_list_regions",
+        "usda_wasde_list_attributes",
     ):
         assert named in cap.note, named
 
@@ -562,6 +593,40 @@ def test_get_data_s_cap_holds_every_table_of_the_samples_whole() -> None:
         assert "note" not in json.loads(cap_result(records, cap)), f"{table} comes whole"
 
 
+LONGEST_ROW_LABELS = (138, 21_936)
+"""``list_attributes``' longest answer of the files that ``docs/upstream/OBSERVED.md`` records as
+read whole ("Older and revised files"), April 2015's, by its rows and their bytes as
+``compact_bytes`` counts them, measured offline on those files as the task builds its rows; the
+files are not committed, so the measure stands here as it was read."""
+
+
+def test_list_attributes_keeps_core_s_default_cap() -> None:
+    """Its longest month, 138 rows of 21,936 bytes, comes whole under core's default of 200 rows
+    or 64 KB, so the tool needs no cap of its own (conventions §8)."""
+    assert "list_attributes" not in tasks.MCP_CAPS
+    default = ResultCap()
+    rows, size = LONGEST_ROW_LABELS
+    assert rows <= default.max_rows
+    assert size + ENVELOPE <= default.max_bytes
+
+
+def observed_row_labels() -> tuple[int, int]:
+    """The fewest and the most row labels as printed that a month's file holds, as the note
+    "Row labels" of ``docs/upstream/OBSERVED.md`` counts them."""
+    note = OBSERVED.read_text(encoding="utf-8").split("### Row labels\n", 1)[1].split("\n### ")[0]
+    found = re.search(r"in (\d+) to (\d+) texts as printed", " ".join(note.split()))
+    assert found is not None
+    return int(found[1]), int(found[2])
+
+
+def test_list_attributes_states_the_rows_that_observed_md_counts() -> None:
+    """The range of rows that its description states is the one the files read whole hold, the
+    longest of them the answer that the default cap is held against."""
+    fewest, most = observed_row_labels()
+    assert (fewest, most) == (110, LONGEST_ROW_LABELS[0])
+    assert f"{fewest} to {most} a month" in described("list_attributes")
+
+
 @pytest.mark.anyio
 async def test_get_data_answers_the_largest_table_whole_over_mcp(
     replay_fixture: ReplayFixture,
@@ -573,6 +638,21 @@ async def test_get_data_answers_the_largest_table_whole_over_mcp(
     assert "note" not in payload, payload.get("note")
     assert len(payload["data"]) == 252
     assert {row["table_label"] for row in payload["data"]} == {LARGEST_TABLE}
+
+
+@pytest.mark.anyio
+async def test_page_14_s_records_say_their_basis_over_mcp(replay_fixture: ReplayFixture) -> None:
+    """Page 14's subtitle, the basis of its U.S. rice figures, the last of each record's
+    footnotes, a note without a mark, and its ``unit`` empty
+    (https://github.com/xippios/sdk-usda-wasde/issues/76)."""
+    replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
+    arguments = {"year": 2026, "month": 10, "table": RICE}
+    payload = await mcp_call(server, "usda_wasde_get_data", arguments)
+    assert "note" not in payload, payload.get("note")
+    assert len(payload["data"]) == 148
+    basis = {"on": "table", "mark": None, "text": "(Rough Equivalent of Rough and Milled Rice)"}
+    assert [row["footnotes"][-1] for row in payload["data"]] == [basis] * 148
+    assert {row["unit"] for row in payload["data"]} == {None}
 
 
 @pytest.mark.anyio
@@ -592,7 +672,14 @@ async def test_get_data_s_cut_answer_names_its_filters(replay_fixture: ReplayFix
 
 
 @pytest.mark.parametrize(
-    "task", [tasks.get_data, tasks.list_tables, tasks.list_commodities, tasks.list_regions]
+    "task",
+    [
+        tasks.get_data,
+        tasks.list_tables,
+        tasks.list_commodities,
+        tasks.list_regions,
+        tasks.list_attributes,
+    ],
 )
 def test_a_month_before_july_2010_is_refused_before_anything_is_sent(
     respx_mock: respx.MockRouter, task: Callable[..., Any]
@@ -626,9 +713,10 @@ MONTH_TASKS = [
     tasks.list_tables,
     tasks.list_commodities,
     tasks.list_regions,
+    tasks.list_attributes,
     tasks.get_report_text,
 ]
-"""The five tasks that read one month's report."""
+"""The six tasks that read one month's report."""
 
 
 @pytest.mark.parametrize("task", MONTH_TASKS)
@@ -826,6 +914,80 @@ def test_list_regions_answers_the_month_s_regions(replay_fixture: ReplayFixture)
         WasdeRegion(region="        China", region_label="China", tables=rice),
     ]
     assert result.meta.request["search"] == "china"
+
+
+def test_list_attributes_answers_the_month_s_row_labels(replay_fixture: ReplayFixture) -> None:
+    """One row per row label as printed, so a label printed with a line break has a row of its
+    own, and ``get_data``'s ``attribute`` keeps the records of one label as read, whatever
+    their table (https://github.com/xippios/sdk-usda-wasde/issues/23,
+    https://github.com/xippios/sdk-usda-wasde/issues/32)."""
+    *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr11_sr24", "wasde1026_xls")
+    rice = "World Rice Supply and Use (Milled Basis)"
+    result = tasks.list_attributes(2026, 10, search="ending stocks")
+    assert result.data == [
+        WasdeAttribute(
+            attribute="Ending Stocks",
+            attribute_label="Ending Stocks",
+            tables=["U.S. Wheat Supply and Use"],
+        ),
+        WasdeAttribute(
+            attribute="Ending Stocks, Total",
+            attribute_label="Ending Stocks, Total",
+            tables=["U.S. Wheat by Class: Supply and Use"],
+        ),
+        WasdeAttribute(
+            attribute="Ending\r\nStocks", attribute_label="Ending Stocks", tables=[rice]
+        ),
+    ]
+    assert result.meta.vintage == "796099"
+    assert result.meta.request == {
+        "year": 2026,
+        "month": 10,
+        "search": "ending stocks",
+        "release_id": 796099,
+        "url": XML,
+    }
+    printed = {record.attribute for record in parse_wasde_xml(SR11_SR24)} - {None}
+    assert len(tasks.list_attributes(2026, 10).data) == len(printed) == 21
+    kept = tasks.get_data(2026, 10, attribute="Ending Stocks")
+    assert {record.attribute_label for record in kept.data} == {"Ending Stocks"}
+    assert {record.table_label for record in kept.data} == {"U.S. Wheat Supply and Use", rice}
+    assert len(kept.data) == 50
+    assert sent_urls(xls) == [], "no record of pages 12 to 15, so no XLS is read"
+
+
+def meats_of_october_2026(respx_mock: respx.MockRouter) -> respx.Route:
+    """NOT RECORDED: the sample of pages 31 and 32 of October 2026's XML, cut from the file
+    downloaded on 2026-10-28 (``tests/fixtures/files/README.md``), served in memory at that
+    file's URL, as the recorded XML downloads serve the file's other samples (conventions §10,
+    kind 3)."""
+    return respx_mock.get(XML).mock(
+        return_value=httpx.Response(200, content=SR31_SR32.read_bytes())
+    )
+
+
+def test_list_commodities_names_page_32_s_table_for_beef(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """The commodities that a page prints as its rows are the month's own, so ``search="beef"``
+    names page 32's ``U.S. Meats Supply and Use`` beside page 31's quarterly table
+    (https://github.com/xippios/sdk-usda-wasde/issues/23)."""
+    listed, after_it = replay_pages(replay_fixture)
+    release = replay_fixture("release_find_by_id", "796099")
+    download = meats_of_october_2026(respx_mock)
+    result = tasks.list_commodities(2026, 10, search="beef")
+    assert result.data == [
+        WasdeCommodity(
+            commodity="Beef",
+            commodity_label="Beef",
+            commodity_source=None,
+            tables=["U.S. Quarterly Animal Product Production", "U.S. Meats Supply and Use"],
+        )
+    ]
+    assert "xls_url" not in result.meta.request, "no record of pages 12 to 15, so no XLS"
+    assert (sent_urls(listed), sent_urls(after_it)) == ([PAGE_0], [PAGE_1])
+    assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [XML])
+    assert respx_mock.calls.call_count == 4, "pages 0 and 1, the release and the XML"
 
 
 def test_get_report_text_reads_the_xls_sheet(
@@ -1580,6 +1742,16 @@ MCP_CASES: list[McpCase] = [
         {"year": 2026, "month": 10, "search": "thailand"},
         ["wasde1026_xml_sr11_sr24"],
         lambda payload: {row["region_label"] for row in payload["data"]} == {"Thailand"},
+    ),
+    (
+        "list_attributes",
+        {"year": 2026, "month": 10, "search": "ending stocks"},
+        ["wasde1026_xml_sr11_sr24"],
+        lambda payload: (
+            [row["attribute_label"] for row in payload["data"]]
+            == ["Ending Stocks", "Ending Stocks, Total", "Ending Stocks"]
+            and payload["data"][2]["attribute"] == "Ending\r\nStocks"
+        ),
     ),
     (
         "get_report_text",

@@ -10,15 +10,23 @@ XML and the XLS through xippios-usda-esmis, keeps a copy of both for the live pa
 tests, which check shape, pages and fields, never values (sdk-core ADR-0020 decision 6),
 and downloads the release's PDF once through esmis's ``download_release_file``. The fixed
 table of pages 12 to 15 (``parse.wasde_xml.LAYOUT``) is held against the latest XLS's
-block titles each night (sdk-core ADR-0061, decision 12). The three list tasks and
+block titles each night (sdk-core ADR-0061, decision 12). The four list tasks and
 ``get_report_text`` run live through the fixture ``served``, which hands their downloads
 the session's copy of the file instead of fetching it again: each still asks ESMIS for
 the month's releases and for the release, so its lookups are live unless esmis's client
 answers them from its cache, which keeps an answer for 300 seconds, and core's
 ``AsyncClient.download`` copies the file of the format its URL names. The requests are
 keyless, paced by esmis's client at 30 a minute, and three of them are downloads, the XML,
-the XLS and the PDF. Core's testing plugin prints the run's count as ``requests sent by the
-live run: <n>``, the line in the log of ``live.yml`` that ``/release-prep`` cites. Each
+the XLS and the PDF. As counted from the code, a run sends 28 without a hit of esmis's cache:
+2 for ``test_list_releases_live``, the newest page and the one after it; 10 in ``latest``, the
+walk of ``list_releases`` and of ``get_data``, 2 pages each, then the release and the file for
+the XML, the XLS and the PDF; then the lookups of the tasks that ``served`` hands the files, 3
+each for ``list_tables``, ``list_regions``, ``list_attributes`` and ``get_report_text``, the 2
+pages and the release, and 4 for ``list_commodities``, whose XLS looks the release up once more.
+Esmis's cache answers a page or a release read again within 300 seconds, so a run that keeps
+within that time sends about 6, the first walk, the release and the three files. Core's testing
+plugin prints the run's count as ``requests sent by the live run: <n>``, the line in the log of
+``live.yml`` that ``/release-prep`` cites. Each
 task's smoke test reaches upstream, so no probe of the base URL stands beside them.
 Assertions read shapes, counts and the rows' names, never a raw payload or a value, as
 every live run takes ``--tb=short``.
@@ -195,6 +203,15 @@ async def test_list_commodities_live(served: Latest) -> None:
 async def test_list_regions_live(served: Latest) -> None:
     result = await tasks.list_regions_async(served.year, served.month, search="world")
     assert "World" in {row.region_label for row in result.data}
+
+
+async def test_list_attributes_live(served: Latest) -> None:
+    """The latest month's row labels, each with the tables that print it; a label that every
+    supply and use table prints among them."""
+    result = await tasks.list_attributes_async(served.year, served.month, search="ending stocks")
+    assert "Ending Stocks" in {row.attribute_label for row in result.data}
+    assert all(row.tables for row in result.data)
+    assert result.meta.vintage == served.data.meta.vintage
 
 
 def test_parse_wasde_xls_live(latest: Latest) -> None:
