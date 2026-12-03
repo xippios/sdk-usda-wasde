@@ -415,6 +415,20 @@ def test_a_note_keeps_the_years_that_it_prints() -> None:
         )
 
 
+def test_a_projected_quarter_carries_its_note() -> None:
+    """Page 31 marks a projected quarter, ``IV*``, and explains the mark under both of its
+    tables, ``* Projection.``; a quarter without the mark has no such note."""
+    quarters = [r for r in records("sr31_sr32") if r.forecast_month in {"III", "IV*", "I*"}]
+    assert {r.table_label for r in quarters} == {
+        "U.S. Quarterly Animal Product Production",
+        "U.S. Quarterly Prices for Animal Products",
+    }
+    for record in quarters:
+        starred = [(note.on, note.text) for note in record.footnotes if note.mark == "*"]
+        projected = record.forecast_month != "III"
+        assert starred == ([("forecast_month", "Projection.")] if projected else [])
+
+
 def test_the_reliability_rows_give_one_record_per_statistic() -> None:
     reliability = [r for r in records("sr08_sr35_sr36") if r.statistic is not None]
     assert {r.statistic for r in reliability} == STATISTICS
