@@ -101,9 +101,9 @@ pages 26 and 27 in place of a value (``"3/"``).
 the table's note (``"Note: Totals may not add due to rounding."``), and for each mark,
 ``N/`` or asterisks where a word starts, the text up to the next mark; a year in a note,
 ``22/23- 2.3``, is no mark. A record carries the table's note, then a ``WasdeFootnote``
-for each mark of its table, commodity, region, market year, row label, class, unit and
-value, in that order, with the note of the same mark, ``N/`` and ``/N`` alike, or ``None``
-where the footer has none.
+for each mark of its table, commodity, region, market year, forecast month, row label,
+class, unit and value, in that order, with the note of the same mark, ``N/`` and ``/N``
+alike, or ``None`` where the footer has none.
 """
 
 import re
@@ -352,6 +352,7 @@ def _record(
         "commodity": commodity if source is None else None,
         "region": region,
         "market_year": market_year,
+        "forecast_month": labels.get("forecast_month"),
         "attribute": labels.get("attribute"),
         "attribute_group": labels.get("attribute_group"),
         "unit": unit,

@@ -57,6 +57,7 @@ FootnoteOn = Literal[
     "commodity",
     "region",
     "market_year",
+    "forecast_month",
     "attribute",
     "attribute_group",
     "unit",
