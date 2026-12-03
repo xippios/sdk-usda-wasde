@@ -207,10 +207,11 @@ MOST_BESIDE_THE_WALK = {
     "list_tables": 2,
     "list_commodities": 3,
     "list_regions": 2,
-    "get_report_text": 3,
+    "get_report_text": 4,
 }
 """The requests a month's task sends beside its walk: the release and each file it can read,
-all that it sends where ``release_id`` names the release."""
+all that it sends where ``release_id`` names the release. ``get_report_text`` reads the XLS,
+the PDF and, where the report's PDF is refused, the revision PDF listed before it."""
 
 ATTEMPTS = RetryPolicy().max_attempts
 """The attempts of each request, core's default ``RetryPolicy``, which xippios-usda-esmis's
@@ -1127,6 +1128,77 @@ def test_the_narrative_of_may_2001_is_read_from_the_report_s_pdf() -> None:
         "wasde-05-10-2001_wheat-revision.xls",
         "wasde-05-10-2001.pdf",
     ]
+
+
+JUNE_2006 = f"{ESMIS}/sites/default/release-files/95714"
+REPORT_2006 = f"{JUNE_2006}/wasde-06-09-2006.pdf"
+REVISION_2006 = f"{JUNE_2006}/wasde-06-09-2006_revision.pdf"
+
+
+def june_2006(respx_mock: respx.MockRouter) -> respx.Route:
+    """NOT RECORDED: release 95659's recorded answer by its id with the id, the date and the
+    files of release 95714, 2006-06-09, as ``LISTED_FIRST`` gives them, for a release ESMIS was
+    not recorded answering by its id (conventions §10, kind 4)."""
+    fixture = load_fixture(FIXTURES / "release_find_by_id" / "95659.json")
+    body = json.loads(fixture.response.content)
+    files = [f"{JUNE_2006}/{name}" for name in LISTED_FIRST["95714"]]
+    body["results"][0].update(id="95714", release_datetime="2006-06-09T12:00:00+0000", files=files)
+    route = respx_mock.get(f"{ESMIS}/api/v1/release/findById/95714")
+    return route.mock(return_value=httpx.Response(200, json=body))
+
+
+def cut_pdf(respx_mock: respx.MockRouter, url: str) -> respx.Route:
+    """NOT RECORDED: the July 2010 PDF's recorded download, its sample, cut in memory to its
+    first 1024 bytes, which pypdf cannot read, served at ``url`` (conventions §10, kind 4)."""
+    content = PDF_SAMPLE.read_bytes()[:1024]
+    return respx_mock.get(url).mock(return_value=httpx.Response(200, content=content))
+
+
+def test_a_refused_report_pdf_gives_way_to_the_pdf_listed_before_it(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """No call that 0.3.0 answered is refused: where the report's PDF cannot be read, the
+    revision PDF that ESMIS lists before it, the file 0.3.0 read, answers, and the note says
+    why (https://github.com/xippios/sdk-core/issues/657). The July 2010 PDF's recorded
+    download serves the revision's URL (conventions §10, kind 3). Three requests: the
+    release, the report's PDF and the revision's."""
+    release = june_2006(respx_mock)
+    report = cut_pdf(respx_mock, REPORT_2006)
+    revision = replay_fixture("download_release_file", "wasde-07-09-2010_pdf", url=REVISION_2006)
+    result = tasks.get_report_text(2006, 6, release_id=95714)
+    assert result.data == [page.text for page in parse_wasde_pdf(PDF_SAMPLE)]
+    assert (result.meta.endpoint, result.meta.vintage) == ("wasde-06-09-2006_revision.pdf", "95714")
+    assert result.meta.request == {
+        "year": 2006,
+        "month": 6,
+        "release_id": 95714,
+        "url": REVISION_2006,
+    }
+    *found, why = result.meta.notes
+    assert found == [
+        "Release 95714 lists 2 PDF files: wasde-06-09-2006_revision.pdf was read, not "
+        "wasde-06-09-2006.pdf; name reads another."
+    ]
+    assert why.startswith(
+        "wasde-06-09-2006.pdf could not be read, so wasde-06-09-2006_revision.pdf, which ESMIS "
+        "lists before it, answers: wasde-06-09-2006.pdf of release 95714 was downloaded and "
+        "could not be read: wasde.pdf: not a PDF pypdf reads: "
+    )
+    assert sent_urls(release) == [f"{ESMIS}/api/v1/release/findById/95714"]
+    assert (sent_urls(report), sent_urls(revision)) == ([REPORT_2006], [REVISION_2006])
+
+
+def test_where_both_pdfs_are_refused_the_refusal_is_0_3_0_s(respx_mock: respx.MockRouter) -> None:
+    """The refusal of the PDF that 0.3.0 read, its class and its message, as 0.3.0 raised it."""
+    june_2006(respx_mock)
+    cut_pdf(respx_mock, REPORT_2006)
+    cut_pdf(respx_mock, REVISION_2006)
+    with pytest.raises(ValidationError) as caught:
+        tasks.get_report_text(2006, 6, release_id=95714)
+    assert str(caught.value).startswith(
+        "wasde-06-09-2006_revision.pdf of release 95714 was downloaded and could not be read: "
+        "wasde.pdf: not a PDF pypdf reads: "
+    )
 
 
 def test_august_2013_answers_from_its_file_without_a_prefix(replay_fixture: ReplayFixture) -> None:
