@@ -399,6 +399,36 @@ def test_a_table_note_without_a_mark_stands_first() -> None:
     )
 
 
+def test_a_note_keeps_the_years_that_it_prints() -> None:
+    """Page 14's note ``2/`` names its years, ``22/23- 2.3; 23/24-1.6;24/25—2.8``: a year is
+    no mark, so the note reaches to ``3/``, as the page prints it."""
+    rice = [r for r in records("sr14") if r.attribute == "  Beginning Stocks 2/"]
+    assert len(rice) == 4
+    for record in rice:
+        (note,) = [note for note in record.footnotes if note.mark == "2/"]
+        assert note == WasdeFootnote(
+            on="attribute",
+            mark="2/",
+            text="Includes the following quantities of broken kernel rice (type undetermined) "
+            "not included in estimates of ending stocks by type (in mil. cwt): 22/23- 2.3; "
+            "23/24-1.6;24/25—2.8",
+        )
+
+
+def test_a_projected_quarter_carries_its_note() -> None:
+    """Page 31 marks a projected quarter, ``IV*``, and explains the mark under both of its
+    tables, ``* Projection.``; a quarter without the mark has no such note."""
+    quarters = [r for r in records("sr31_sr32") if r.forecast_month in {"III", "IV*", "I*"}]
+    assert {r.table_label for r in quarters} == {
+        "U.S. Quarterly Animal Product Production",
+        "U.S. Quarterly Prices for Animal Products",
+    }
+    for record in quarters:
+        starred = [(note.on, note.text) for note in record.footnotes if note.mark == "*"]
+        projected = record.forecast_month != "III"
+        assert starred == ([("forecast_month", "Projection.")] if projected else [])
+
+
 def test_the_reliability_rows_give_one_record_per_statistic() -> None:
     reliability = [r for r in records("sr08_sr35_sr36") if r.statistic is not None]
     assert {r.statistic for r in reliability} == STATISTICS

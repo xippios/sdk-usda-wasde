@@ -41,6 +41,9 @@ scripts/
                    xippios-usda-esmis's download_release_file, reads it with the readers and
                    prints a line a file, the evidence of OBSERVED.md's note "Older and
                    revised files"; --keep and --from read kept files again
+  compare_month.py  lays a month's XML beside its XLS, both downloaded before, and prints each
+                   page's values, labels and notes compared, equal and different, the
+                   evidence of OBSERVED.md's note "November 2026, cell by cell"; no request
 tests/
   fixtures/        esmis's answers under esmis's wrapper names: release_find_by_identifier/,
                    WASDE's release pages 0 and 1, release_find_by_id/, and the XML, XLS and
@@ -54,6 +57,8 @@ tests/
   test_cut_sample.py  cut_sample.py's download and its fixture, offline
   test_probe_releases.py  probe_releases.py's count of requests, its download and its
                    reading of kept files, offline
+  test_compare_month.py  compare_month.py on the pages that the XML and XLS samples both
+                   hold, and OBSERVED.md's table of what it printed
   test_refresh_upstream.py  the snapshot's declaration and its hooks, offline
   test_observed.py docs/upstream/OBSERVED.md as committed: the release files it was written
                    from and what each note names as observed in

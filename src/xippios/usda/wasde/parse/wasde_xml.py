@@ -99,10 +99,11 @@ pages 26 and 27 in place of a value (``"3/"``).
 
 **Footnotes.** A table's footer is read into its notes: the text before its first mark,
 the table's note (``"Note: Totals may not add due to rounding."``), and for each mark,
-``N/`` or asterisks where a word starts, the text up to the next mark. A record carries
-the table's note, then a ``WasdeFootnote`` for each mark of its table, commodity, region,
-market year, row label, class, unit and value, in that order, with the note of the same
-mark, ``N/`` and ``/N`` alike, or ``None`` where the footer has none.
+``N/`` or asterisks where a word starts, the text up to the next mark; a year in a note,
+``22/23- 2.3``, is no mark. A record carries the table's note, then a ``WasdeFootnote``
+for each mark of its table, commodity, region, market year, forecast month, row label,
+class, unit and value, in that order, with the note of the same mark, ``N/`` and ``/N``
+alike, or ``None`` where the footer has none.
 """
 
 import re
@@ -185,8 +186,10 @@ _MARK = re.compile(r"\d{1,2}/|/\d{1,2}|\*+")
 """A word that is a footnote's mark: ``1/``, ``/2`` or asterisks."""
 _ENDING_STARS = re.compile(r"(?<=[^*])\*+$")
 """The asterisks that end a word, as in ``IV*``: a mark too."""
-_FOOTER_MARK = re.compile(r"(?<!\S)(?:(\d{1,2})/|(\*+))")
-"""A mark in a footer, where a word starts: ``1/ Aggregate ...``, ``2/Includes``, ``* For``."""
+_FOOTER_MARK = re.compile(r"(?<!\S)(?:(\d{1,2})/(?!\d)|(\*+))")
+"""A mark in a footer, where a word starts: ``1/ Aggregate ...``, ``2/Includes``, ``* For``.
+
+No mark is a year, ``22/23- 2.3``, which a digit follows."""
 _STATUS = re.compile(r"(?P<year>.*?)\s*\(?(?P<status>Est\.|Proj\.)\)?")
 _TITLED = re.compile(
     r"(?P<region>U\.S\.|Mexico|World)\s+(?P<commodity>(?!and\s).+?)(?:\s+by\s+Class:)?"
@@ -349,6 +352,7 @@ def _record(
         "commodity": commodity if source is None else None,
         "region": region,
         "market_year": market_year,
+        "forecast_month": labels.get("forecast_month"),
         "attribute": labels.get("attribute"),
         "attribute_group": labels.get("attribute_group"),
         "unit": unit,
