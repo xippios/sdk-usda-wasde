@@ -10,7 +10,8 @@ of the rows and columns as attributes, and the values sit at the end of each pat
 
 One generic walker reads every page: it never looks at an element's name, only at the
 names of its attributes, which it sorts into five kinds. The vocabulary is the one the
-October 2026 file uses, its counts in ``OBSERVED.md``:
+October 2026 file uses, its counts in ``OBSERVED.md``, with the names of the two older forms
+(below):
 
 - **dimensions**, the labels a value carries: ``commodity_headerN``; ``region_headerN``;
   ``commodityN``, ``mN_commodityN``, ``commodity``; ``regionN``, ``region``;
@@ -24,7 +25,8 @@ October 2026 file uses, its counts in ``OBSERVED.md``:
   record each; on the reliability pages 35 to 37 the seven statistics
   ``root_mean_square_error``, ``confidence_interval``, ``average``, ``smallest``,
   ``largest``, ``below_final`` and ``above_final`` (with the table index on page 37),
-  one record each, ``statistic`` naming it;
+  one record each, ``statistic`` naming it, and in July 2010 ``average_percent``,
+  ``average_difference``, ``max_below`` and ``max_above`` in place of the first five;
 - **units**: ``mN_unit_descrN``, ``mN_unit_descriptionN`` and ``mN_Unit_DescriptionN``,
   and the reliability tables' ``commodity_label``;
 - **layout**, attributes that hold no label of a value: ``TextboxN``, ``textboxN``,
@@ -37,8 +39,21 @@ Any other attribute of a page's ``<Report>`` or of an element inside it raises
 ``ValidationError`` naming the page, the element and the attribute, as does a dimension
 met twice on one path: a layout change upstream breaks the parser loudly, never
 silently (sdk-core ADR-0020, consequences). So does a file that is not well-formed XML, whose
-root is not ``<Report Name="wasde">`` with no other attribute, whose ``<srNN>`` does not
-hold exactly one ``<Report>``, or whose ``page_title`` names no report and page number.
+root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010's, whose
+``<srNN>`` does not hold exactly one ``<Report>``, or whose ``page_title`` names no report and
+page number. A file is read whole or refused, never a part of its pages.
+
+**The two older forms** (``OBSERVED.md``, "Older and revised files"). Each difference is read
+where it stands, whatever else the file has:
+
+- the first file, July 2010's, writes every element in the namespace ``wasde``, which is left
+  out, with an ``xsi:schemaLocation`` on its root, and names the root and each page with
+  ``name`` for ``Name``;
+- until October 2014 the ``<Report>`` of pages 35 to 37 holds the page's name alone, and its
+  first report item states the rest (``_ON_FIRST_ITEM``): the month as ``ReportDate``,
+  ``m1_ReportDate`` or ``Textbox1``, the page's title as ``sub_report_header``, the table's
+  title and subtitle under their own names, and the notes as ``page1_notes`` or ``footnote``.
+  They are read as the page's, so the page's other tables take them too.
 
 **The record** (``WasdeRecord``; sdk-core ADR-0060, decision 7). A field holds the text as
 printed under upstream's name, a dimension that the pages spell several ways folded into
@@ -83,8 +98,9 @@ the record's region, ``region_source`` ``"title"``. Where it states no commodity
 
 **Units.** ``unit`` carries only what the file states for the row or the page
 (https://github.com/xippios/sdk-usda-wasde/pull/3): on the reliability pages ``average``,
-``smallest`` and ``largest`` take the nearest ``commodity_label`` of their table at or
-before them; on a page whose XML holds no unit attribute a table value takes its table's
+``smallest`` and ``largest``, and July 2010's ``average_difference``, ``max_below`` and
+``max_above``, take the nearest ``commodity_label`` of their table at or before them; on a
+page whose XML holds no unit attribute a table value takes its table's
 ``sub_report_subtitle`` as printed (pages 8 to 10 and 18 to 30); a page whose XML holds
 unit attributes, the U.S. pages, leaves it ``None``, since the XML repeats every unit row
 in every row group of a matrix and keeps no trace of which the page prints before which
@@ -108,7 +124,7 @@ alike, or ``None`` where the footer has none.
 
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
@@ -166,12 +182,15 @@ _DIMENSIONS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _CELL_VALUE = re.compile(r"(?:m\d+_)?cell_value\d+|wb_value")
 _STATISTIC = re.compile(
     r"(root_mean_square_error|confidence_interval|average|smallest|largest|below_final"
-    r"|above_final)\d*"
+    r"|above_final|average_percent|average_difference|max_below|max_above)\d*"
 )
 _UNIT = re.compile(r"m\d+_(?:unit_descr|unit_description|Unit_Description)\d+")
 _COMMODITY_LABEL = "commodity_label"
-_LABELLED_STATISTICS = frozenset({"average", "smallest", "largest"})
-"""The statistics in the unit a reliability table's ``commodity_label`` names."""
+_LABELLED_STATISTICS = frozenset(
+    {"average", "smallest", "largest", "average_difference", "max_below", "max_above"}
+)
+"""The statistics in the unit a reliability table's ``commodity_label`` names, which the
+workbook prints over their columns: the last three are July 2010's."""
 _LAYOUT = re.compile(
     r"[Tt]extbox\d+|FormatFiller\d+|ReportFiller\d+|m\d+_filler\d+|m\d+_formatfiller\d+"
     r"|commodity_attribute\d+|m\d+_attribute_title\d+"
@@ -180,6 +199,22 @@ _TITLE = re.compile(r"sub_report_title(\d*)")
 _SUBTITLE = re.compile(r"sub_report_subtitle(\d*)")
 _FOOTER = re.compile(r"sub_report_footer(\d*)")
 _PAGE_FIELDS = ("Name", "Report_Month", "page_title")
+_ON_FIRST_ITEM: Mapping[str, str] = {
+    "ReportDate": "Report_Month",
+    "m1_ReportDate": "Report_Month",
+    "Textbox1": "Report_Month",
+    "sub_report_header": "page_title",
+    "sub_report_title": "sub_report_title",
+    "sub_report_subtitle": "sub_report_subtitle",
+    "page1_notes": "sub_report_footer",
+    "footnote": "sub_report_footer",
+}
+"""The attributes by which the first report item of pages 35 to 37 states its page's until
+October 2014, each with the page's own name for it (``OBSERVED.md``)."""
+_MONTH = re.compile(r"[A-Z][a-z]+ \d{4}")
+_NAMESPACE = "{wasde}"
+"""The namespace of every element of July 2010's file, as ``ElementTree`` writes it."""
+_SCHEMA = "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
 _PAGE_TITLE = re.compile(r"WASDE\s*-\s*(\d+)\s*-\s*(\d+)")
 
 _MARK = re.compile(r"\d{1,2}/|/\d{1,2}|\*+")
@@ -386,15 +421,18 @@ def _record(
     )
 
 
-def _walk(element: ET.Element, labels: dict[str, str], walk: _Walk, *, item: bool = False) -> None:
+def _walk(
+    element: ET.Element, labels: dict[str, str], walk: _Walk, *, read: Container[str] = ()
+) -> None:
     """Read ``element`` and its descendants: their labels, their values, the unit carried.
 
-    ``item`` marks the report item itself, whose ``sub_report_footer`` the page has read.
+    ``read`` names the attributes of the report item itself that the page has read: its
+    ``sub_report_footer``, and what an older form states there for the page.
     """
     labels = dict(labels)
     values: list[tuple[str | None, str]] = []
     for name, text in element.attrib.items():
-        if item and _FOOTER.fullmatch(name):
+        if name in read:
             continue
         dimension = next((key for key, pattern in _DIMENSIONS if pattern.fullmatch(name)), None)
         if dimension is not None:
@@ -454,6 +492,31 @@ def _commodities(
     return [(titled.group("commodity"), "title")] * items
 
 
+def _named(attributes: Mapping[str, str]) -> dict[str, str]:
+    """A ``<Report>``'s attributes, July 2010's ``name`` under the name of every later file."""
+    return {("Name" if key == "name" else key): text for key, text in attributes.items()}
+
+
+def _on_first_item(name: str, item: ET.Element) -> dict[str, str]:
+    """The names under which ``item`` states its page's attributes, by the page's own names.
+
+    Of the month's three the first that stands: ``Textbox1`` is a layout text elsewhere, so a
+    text that is no month is refused.
+    """
+    stated: dict[str, str] = {}
+    for key, page_key in _ON_FIRST_ITEM.items():
+        if key in item.attrib:
+            stated.setdefault(page_key, key)
+    month = stated.get("Report_Month")
+    if month is not None and not _MONTH.fullmatch(item.attrib[month]):
+        _refuse(
+            f"{name}: {month!r} on <{item.tag}> reads {item.attrib[month]!r}, not a month such as "
+            "'October 2014', which a page without a Report_Month states there",
+            {"report": name, "element": item.tag, "attribute": month},
+        )
+    return stated
+
+
 def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list[WasdeRecord]:
     """The records of one page, ``<srNN>``, which holds the page's one ``<Report>``."""
     reports = list(holder)
@@ -463,11 +526,19 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
             {"element": holder.tag},
         )
     report = reports[0]
-    attributes = dict(report.attrib)
-    missing = [name for name in _PAGE_FIELDS if name not in attributes]
+    items = list(report)
+    attributes = _named(report.attrib)
+    name = attributes.get("Name")
+    if name is None:
+        _refuse(f"<{holder.tag}>'s <Report> lacks ['Name']", {"element": holder.tag})
+    stated = _on_first_item(name, items[0]) if items and set(attributes) == {"Name"} else {}
+    attributes |= {page_key: items[0].attrib[key] for page_key, key in stated.items()}
+    missing = [field for field in _PAGE_FIELDS if field not in attributes]
     if missing:
-        _refuse(f"<{holder.tag}>'s <Report> lacks {missing}", {"element": holder.tag})
-    name = attributes["Name"]
+        _refuse(
+            f"{name}: neither the page's <Report> nor its first item states {missing}",
+            {"report": name, "element": holder.tag},
+        )
     for key in attributes:
         if key not in _PAGE_FIELDS and not any(
             pattern.fullmatch(key) for pattern in (_TITLE, _SUBTITLE, _FOOTER)
@@ -483,7 +554,6 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
             "number, as 'WASDE - 676 - 12' does",
             {"report": name, "page_title": attributes["page_title"]},
         )
-    items = list(report)
     titles = _numbered(attributes, _TITLE)
     if not titles:
         _refuse(f"{name}: the page's <Report> has no sub_report_title", {"report": name})
@@ -516,9 +586,31 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
                 commodity=commodity,
             )
         )
-        _walk(child, {}, walk, item=True)
+        read = {key for key in child.attrib if _FOOTER.fullmatch(key)}
+        if index == 0:
+            read.update(stated.values())
+        _walk(child, {}, walk, read=read)
         records += walk.records
     return records
+
+
+def _root(path: Path) -> ET.Element:
+    """The file's root, July 2010's namespace left out; any other root is refused."""
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as error:
+        _refuse(f"not well-formed XML: {error}", str(path))
+    attributes = _named(root.attrib)
+    attributes.pop(_SCHEMA, None)
+    if root.tag == f"{_NAMESPACE}Report":
+        for element in root.iter():
+            element.tag = element.tag.removeprefix(_NAMESPACE)
+    if root.tag != "Report" or attributes != {"Name": "wasde"}:
+        _refuse(
+            f'the root is <{root.tag}> with {sorted(root.attrib)}, not <Report Name="wasde">',
+            {"element": root.tag},
+        )
+    return root
 
 
 def parse_wasde_xml(
@@ -542,20 +634,11 @@ def parse_wasde_xml(
 
     Raises:
         ValidationError: The file is not well-formed XML, its root is not
-            ``<Report Name="wasde">``, or it holds an attribute, a structure or a count
-            of titles or tables the parser does not know; the message names the page,
-            the element and the attribute.
+            ``<Report Name="wasde">`` nor July 2010's, or it holds an attribute, a structure
+            or a count of titles or tables the parser does not know; the message names the
+            page, the element and the attribute.
     """
-    try:
-        root = ET.parse(Path(path)).getroot()
-    except ET.ParseError as error:
-        _refuse(f"not well-formed XML: {error}", str(path))
-    if root.tag != "Report" or root.attrib != {"Name": "wasde"}:
-        _refuse(
-            f'the root is <{root.tag}> with {sorted(root.attrib)}, not <Report Name="wasde">',
-            {"element": root.tag},
-        )
     records: list[WasdeRecord] = []
-    for holder in root:
+    for holder in _root(Path(path)):
         records += _page(holder, block_titles or {})
     return records
