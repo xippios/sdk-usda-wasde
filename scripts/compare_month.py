@@ -9,6 +9,12 @@ nothing and writes no file. Run from the repository root::
 
     uv run python scripts/compare_month.py wasde1126.xml wasde1126.xls
 
+It compares the XML of every month since August 2015, whose ``<Report>`` states the page's
+month and title on every page, as October 2026's does. An older XML states those of pages 35
+to 37 on their first table, and July 2010's stands in a namespace, so the script refuses it in
+one sentence, which no reader takes for a finding. It ends with 0 where every page agrees, 1
+where a page differs or one file lacks it, and 2 where it refuses the XML.
+
 On each page it compares
 
 - **the values**: the Nth record with the Nth value cell of the sheet, read row by row. A value
@@ -18,11 +24,17 @@ On each page it compares
   number is compared with the record's ``value_number``, a text with its ``value``. Where the
   counts differ, nothing of the page is compared, and the line says so;
 - **the labels**, which show that the Nth record stands at the Nth cell: each text of the record
-  with the cell that heads the value. Of the cells that print one of the page's texts of that
-  kind, it is the nearest one above in the value's column, else the nearest one further left, in
-  the value's row or above. An empty label, such as the month of a year that is not projected,
-  asks for no such cell in the value's column and row, and no text stands left of the value in
-  its row that is none of the record's;
+  with the cell that heads the value. Of the cells of the value's own table, from the row below
+  the last value of the table above, that print one of the page's texts of that kind, it is the
+  nearest one above in the value's column, else the nearest one further left, in the value's
+  row or above. A table that prints no text of a kind, as a page's second table under the
+  page's one title or page 37's tables 2 to 4 under the statistics' headings, takes the one in
+  the page's head, above its first value. An empty label, such as the month of a year that is
+  not projected, asks for no such cell in the value's column and row, and no text stands left
+  of the value in its row that is none of the record's. A heading that is emptied or changed to
+  a text that the XML does not hold goes unseen where a heading of the same text stands in for
+  it: its twin, where the table prints it twice, in two columns or two rows (``2026/27 Proj.``
+  on page 12), or the head's, where the table prints no other of its kind;
 - **the notes**: the record's footnotes with the notes that the marks of the sheet's cells call,
   read from the footer nearest below the value, or above it as on page 35. A footer is a cell that
   prints one of the XML's.
@@ -30,7 +42,7 @@ On each page it compares
 It lists the texts that one of the files prints alone, fillers left out, and counts the values
 whose printed digits the cell's number does not keep (``824.20`` is ``824.2`` there). A value
 that is no number, the ``NA`` or the range of an older month, is no value cell here, so the
-script names the page and compares nothing of it.
+script names the page and compares nothing of it, as it names a page that one file lacks.
 """
 
 import argparse
@@ -50,7 +62,13 @@ from xippios.core import parse_decimal
 
 from xippios.usda.wasde.models import WasdeRecord
 from xippios.usda.wasde.parse.wasde_xls import read_block_titles
-from xippios.usda.wasde.parse.wasde_xml import label, marks, parse_wasde_xml
+from xippios.usda.wasde.parse.wasde_xml import (
+    _CELL_VALUE,
+    _STATISTIC,
+    label,
+    marks,
+    parse_wasde_xml,
+)
 
 KINDS = ("value", "label", "note")
 """What is compared, in the order of the printed columns."""
@@ -71,6 +89,12 @@ LABELS = (
 FOOTER = re.compile(r"sub_report_footer\d*")
 STARS = re.compile(r"(?<!\S)\*+")
 PAGE = re.compile(r"\d+$")
+SHEET = re.compile(r"Page (\d+)")
+REFUSAL = (
+    "{name}: refused, since this XML has a form older than August 2015's, whose pages 35 to 37 "
+    "state their month and title on their first table or whose elements stand in a namespace; "
+    "the script compares the form of every month since."
+)
 
 type Place = tuple[int, int]
 """A cell's row and column, from 0."""
@@ -109,6 +133,10 @@ class Page:
                 f"page {self.number}, row {place[0]}, column {place[1]}, {kind}: "
                 f"the XML {xml!r}, the workbook {xls!r}"
             )
+
+
+class RefusedError(Exception):
+    """An XML that the script does not compare, the sentence that says why its message."""
 
 
 def _text(text: str) -> str:
@@ -165,17 +193,63 @@ def _labels(record: WasdeRecord) -> dict[str, str]:
     return {name: _text(text) for name, text in texts.items() if text is not None}
 
 
-def _head(cells: Mapping[Place, str], place: Place, known: set[str]) -> Place | None:
-    """The cell that heads the value at ``place`` with one of ``known``, if one does."""
+def _head(cells: Mapping[Place, str], place: Place, known: set[str], rows: range) -> Place | None:
+    """The cell in ``rows`` that heads the value at ``place`` with one of ``known``, if one does."""
     row, column = place
-    for above in range(row - 1, -1, -1):
-        if cells.get((above, column)) in known:
+    for above in reversed(rows):
+        if above < row and cells.get((above, column)) in known:
             return above, column
-    for above in range(row, -1, -1):
-        for left in range(column - 1, -1, -1):
+    for above in reversed(rows):
+        for left in range(column - 1 if above <= row else -1, -1, -1):
             if cells.get((above, left)) in known:
                 return above, left
     return None
+
+
+def _items(element: ET.Element) -> list[int]:
+    """The report item, from 0, of each value of a page, in the order of its records.
+
+    A value is an attribute that the reader reads as one, by its own patterns.
+    """
+    return [
+        index
+        for report in element
+        for index, item in enumerate(report)
+        for node in item.iter()
+        for name in node.attrib
+        if _CELL_VALUE.fullmatch(name) or _STATISTIC.fullmatch(name)
+    ]
+
+
+def _rows(
+    places: Sequence[Place],
+    items: Sequence[int],
+    heads: Mapping[str, Mapping[Place, str]],
+    known: Mapping[str, set[str]],
+) -> list[dict[str, range]]:
+    """For each value, the rows in which each kind of heading is looked for.
+
+    They are those of the value's table, from the row below the last value of the table above
+    down to the value's, or the page's head, above its first value, for a kind of which the
+    table prints no text.
+    """
+    last: dict[int, int] = {}
+    for (row, _), item in zip(places, items, strict=True):
+        last[item] = max(row, last.get(item, row))
+    order = sorted(last)
+    tops = {item: last[order[at - 1]] + 1 if at else 0 for at, item in enumerate(order)}
+    head = range(min(row for row, _ in places))
+    printed = {
+        (item, name)
+        for item in order
+        for name, cells in heads.items()
+        for (row, _), text in cells.items()
+        if tops[item] <= row <= last[item] and text in known[name]
+    }
+    return [
+        {name: range(tops[item], row + 1) if (item, name) in printed else head for name in heads}
+        for (row, _), item in zip(places, items, strict=True)
+    ]
 
 
 def read_notes(footer: str) -> dict[str | None, str]:
@@ -216,25 +290,23 @@ def _compare_labels(
     page: Page,
     labels: Mapping[str, str],
     place: Place,
-    cells: Mapping[Place, str],
+    heads: Mapping[str, Mapping[Place, str]],
     known: Mapping[str, set[str]],
+    rows: Mapping[str, range],
 ) -> list[str]:
     """Compare a record's labels with the cells that head its value; the marks of those cells."""
     called: list[str] = []
-    unread = {(place[0], column) for column in range(place[1])} & cells.keys()
+    unread = {(place[0], column) for column in range(place[1])} & heads["page_title"].keys()
     for name, text in labels.items():
-        heads = cells
-        if name == "statistic":  # its heading, in the letters of the record's name
-            heads = {at: (label(heading) or "").lower() for at, heading in cells.items()}
-        head = _head(heads, place, known[name])
+        head = _head(heads[name], place, known[name], rows[name])
         if head and not text.strip() and head[0] != place[0] and head[1] != place[1]:
             head = None  # another row's label, which an empty one does not repeat
-        found = heads[head] if head else ""
+        found = heads[name][head] if head else ""
         page.compare("label", text == found, place, f"{name}: {text}", found)
         called += marks(found)
         unread -= {head}
     for other in sorted(unread):
-        page.compare("label", False, place, None, cells[other])
+        page.compare("label", False, place, None, heads["page_title"][other])
     return called
 
 
@@ -266,7 +338,17 @@ def compare_page(
     for labels in texts:
         for name, text in labels.items():
             known[name].add(text)
-    for record, labels, place in zip(records, texts, places, strict=True):
+    items = _items(element)
+    if len(items) != len(records):
+        page.differences.append(
+            f"page {number}: {len(records)} records and {len(items)} values in the XML's report "
+            "items, so none is compared"
+        )
+        return page
+    statistics = {at: (label(heading) or "").lower() for at, heading in cells.items()}
+    heads = {name: statistics if name == "statistic" else cells for name in LABELS}
+    rows = _rows(places, items, heads, known)
+    for record, labels, place, within in zip(records, texts, places, rows, strict=True):
         cell = sheet.cell(*place)
         if cell.ctype == xlrd.XL_CELL_NUMBER:
             equal = record.value_number == Decimal(repr(cell.value))
@@ -274,7 +356,7 @@ def compare_page(
         else:
             equal = record.value == cell.value
         page.compare("value", equal, place, record.value, cell.value)
-        called = _compare_labels(page, labels, place, cells, known) + marks(_printed(cell))
+        called = _compare_labels(page, labels, place, heads, known, within) + marks(_printed(cell))
         below = [row for row in footed if row > place[0]] or footed[-1:]
         notes = read_notes(cells[below[0], 0]) if below else {}
         ours: list[Note] = [(note.mark, note.text) for note in record.footnotes]
@@ -286,20 +368,32 @@ def compare_page(
 
 
 def compare(xml: Path, xls: Path) -> list[Page]:
-    """Compare each page of the XML with the sheet that is named after it."""
+    """Compare each page of the XML with the sheet named after it, and name a page one lacks.
+
+    Raises:
+        RefusedError: The XML has a form older than August 2015's.
+    """
+    root = ET.parse(xml).getroot()
+    reports = [report.attrib for holder in root for report in holder]
+    if root.tag != "Report" or any({"Report_Month", "page_title"} - set(r) for r in reports):
+        raise RefusedError(REFUSAL.format(name=xml.name))
     by_page: dict[int, list[WasdeRecord]] = defaultdict(list)
     for record in parse_wasde_xml(xml, block_titles=read_block_titles(xls)):
         by_page[int(PAGE.findall(record.page_title)[0])].append(record)
-    elements = {int(element.tag[2:]): element for element in ET.parse(xml).getroot()}
+    elements = {int(element.tag[2:]): element for element in root}
     pages = []
     with xlrd.open_workbook(str(xls)) as book:
-        for number, records in by_page.items():
-            if f"Page {number}" in book.sheet_names():
-                sheet = book.sheet_by_name(f"Page {number}")
-                pages.append(compare_page(number, records, elements[number], sheet))
-            else:
+        sheets = {int(m[1]): name for name in book.sheet_names() if (m := SHEET.fullmatch(name))}
+        for number in sorted(elements.keys() | sheets.keys()):
+            if number not in elements:
+                missing = f"page {number}: the XML has no page {number}"
+                pages.append(Page(number, differences=[missing]))
+            elif number not in sheets:
                 missing = f"page {number}: the workbook has no sheet Page {number}"
                 pages.append(Page(number, differences=[missing]))
+            else:
+                sheet = book.sheet_by_name(sheets[number])
+                pages.append(compare_page(number, by_page[number], elements[number], sheet))
     return pages
 
 
@@ -325,7 +419,7 @@ def report(pages: Sequence[Page]) -> list[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Print both files' bytes and sha256 and the comparison; 1 where a page differs."""
+    """Print both files' bytes and sha256 and the comparison; the module's docstring the exit."""
     parser = argparse.ArgumentParser(description="Compare a month's XML with its workbook.")
     parser.add_argument("xml", type=Path, help="the month's XML, downloaded before")
     parser.add_argument("xls", type=Path, help="the same release's XLS, downloaded before")
@@ -333,7 +427,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for path in (args.xml, args.xls):
         content = path.read_bytes()
         print(f"{path.name}: {len(content)} bytes, {hashlib.sha256(content).hexdigest()}")  # noqa: T201
-    pages = compare(args.xml, args.xls)
+    try:
+        pages = compare(args.xml, args.xls)
+    except RefusedError as refusal:
+        print(refusal, file=sys.stderr)  # noqa: T201
+        return 2
     print("\n".join(report(pages)))  # noqa: T201
     return 1 if any(page.differences for page in pages) else 0
 
