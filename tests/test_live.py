@@ -16,17 +16,27 @@ the session's copy of the file instead of fetching it again: each still asks ESM
 the month's releases and for the release, so its lookups are live unless esmis's client
 answers them from its cache, which keeps an answer for 300 seconds, and core's
 ``AsyncClient.download`` copies the file of the format its URL names. The requests are
-keyless, paced by esmis's client at 30 a minute, and three of them are downloads, the XML,
-the XLS and the PDF. As counted from the code, a run sends 28 without a hit of esmis's cache:
-2 for ``test_list_releases_live``, the newest page and the one after it; 10 in ``latest``, the
-walk of ``list_releases`` and of ``get_data``, 2 pages each, then the release and the file for
-the XML, the XLS and the PDF; then the lookups of the tasks that ``served`` hands the files, 3
-each for ``list_tables``, ``list_regions``, ``list_attributes`` and ``get_report_text``, the 2
-pages and the release, and 4 for ``list_commodities``, whose XLS looks the release up once more.
-Esmis's cache answers a page or a release read again within 300 seconds, so a run that keeps
-within that time sends about 6, the first walk, the release and the three files. Core's testing
-plugin prints the run's count as ``requests sent by the live run: <n>``, the line in the log of
-``live.yml`` that ``/release-prep`` cites. Each
+keyless, paced by esmis's client at 30 a minute.
+
+Two past months are read whole each night, each by its release id, which walks no list:
+August 2013's XML, ``get_data(2013, 8, release_id=95621)``, the revision's file of a release
+that lists the original's first, with its XLS; and July 2010's narrative from its PDF,
+``get_report_text(2010, 7, release_id=95659)``, since that release's XLS holds a placeholder in
+its sheet ``WASDE Text``. So a reader that a past month's form or file breaks, or a release
+whose files ESMIS changes, fails the night after.
+
+As counted from the code, a run sends 38 requests without a hit of esmis's cache, seven of them
+downloads: 2 for ``test_list_releases_live``, the newest page and the one after it; 10 in
+``latest``, the walk of ``list_releases`` and of ``get_data``, 2 pages each, then the release
+and the file for the XML, the XLS and the PDF; then the lookups of the tasks that ``served``
+hands the files, 3 each for ``list_tables``, ``list_regions``, ``list_attributes`` and
+``get_report_text``, the 2 pages and the release, and 4 for ``list_commodities``, whose XLS
+looks the release up once more; then 5 for each past month, the release by its id, then the
+release again and the file for each of its two files. Esmis's cache answers a page or a
+release read again within 300 seconds, so a run that keeps within that time sends about 12:
+the first walk, the latest release and its three files, and each past month's release and two
+files. Core's testing plugin prints the run's count as ``requests sent by the live run: <n>``,
+the line in the log of ``live.yml`` that ``/release-prep`` cites. Each
 task's smoke test reaches upstream, so no probe of the base URL stands beside them.
 Assertions read shapes, counts and the rows' names, never a raw payload or a value, as
 every live run takes ``--tb=short``.
@@ -54,7 +64,7 @@ from xippios.usda.wasde.parse import (
 )
 from xippios.usda.wasde.parse.wasde_pdf import HEADING
 from xippios.usda.wasde.parse.wasde_xls import UNIT_PAGES
-from xippios.usda.wasde.parse.wasde_xml import LAYOUT
+from xippios.usda.wasde.parse.wasde_xml import LAYOUT, PAGES
 
 pytestmark = [pytest.mark.live, pytest.mark.anyio]
 
@@ -246,3 +256,23 @@ async def test_get_report_text_live(served: Latest) -> None:
     assert result.meta.endpoint.endswith(".xls")
     assert result.meta.vintage == served.data.meta.vintage, "the ESMIS release id"
     assert result.meta.published_at_naive
+
+
+def test_get_data_of_august_2013_by_its_release_live() -> None:
+    """Release 95621 lists the original's XML before the revision's: the revision's answers,
+    read whole, pages 8 to 37, and a note names the original."""
+    result = tasks.get_data(2013, 8, release_id=95621)
+    assert (result.meta.endpoint, result.meta.vintage) == ("wasde-08-12-2013.xml", "95621")
+    pages = {int(record.page_title.rsplit("-", 1)[-1]) for record in result.data}
+    assert pages == set(PAGES)
+    assert {record.report_month for record in result.data} == {"August 2013"}
+    assert any("ORIGwasde-08-12-2013.xml" in note for note in result.meta.notes)
+
+
+def test_get_report_text_of_july_2010_from_its_pdf_live() -> None:
+    """Release 95659's XLS holds only a placeholder in its sheet ``WASDE Text``, so its PDF's
+    narrative pages answer."""
+    result = tasks.get_report_text(2010, 7, release_id=95659)
+    assert result.data
+    assert all(text.strip() for text in result.data), "every narrative page has a text layer"
+    assert (result.meta.endpoint, result.meta.vintage) == ("wasde-07-09-2010.pdf", "95659")
