@@ -42,11 +42,9 @@ that esmis's client gives each. A run with ``--fixture`` reads the release by es
 ``get_release`` (at most 4 attempts), whose files ``Release.release_files()`` reads, and
 sends the file's GET by core's ``send_once`` through this package's client, once and never
 retried, as core's recorder sends it, so at most 5 attempts: the fixture records that
-exchange, which esmis's ``download_release_file`` writes to a file and returns none of. That
-one GET is the one request that a script fetching a release's file sends to ESMIS's host
-through this package's client, which ``CLAUDE.md`` states; the snapshot's two pages of that
-host are core's refresh frame's (``scripts/refresh_upstream.py``). The script imports
-xippios-usda-esmis's tasks alone, nothing private of it
+exchange, which esmis's ``download_release_file`` writes to a file and returns none of. The
+docstring of ``_client.py`` names every request that goes through this package's client. The
+script imports xippios-usda-esmis's tasks alone, nothing private of it
 (https://github.com/xippios/sdk-usda-wasde/issues/29).
 
 ``--fixture <case>`` also writes the download's replay fixture,
