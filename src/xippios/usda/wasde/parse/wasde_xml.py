@@ -10,8 +10,8 @@ of the rows and columns as attributes, and the values sit at the end of each pat
 
 One generic walker reads every page: it never looks at an element's name, only at the
 names of its attributes, which it sorts into five kinds. The vocabulary is the one the
-October 2026 file uses, its counts in ``OBSERVED.md``, with the names of the two older forms
-(below):
+October 2026 file uses, its counts in ``OBSERVED.md``, with the names of the three older
+forms (below):
 
 - **dimensions**, the labels a value carries: ``commodity_headerN``; ``region_headerN``;
   ``commodityN``, ``mN_commodityN``, ``commodity``; ``regionN``, ``region``;
@@ -25,8 +25,9 @@ October 2026 file uses, its counts in ``OBSERVED.md``, with the names of the two
   record each; on the reliability pages 35 to 37 the seven statistics
   ``root_mean_square_error``, ``confidence_interval``, ``average``, ``smallest``,
   ``largest``, ``below_final`` and ``above_final`` (with the table index on page 37),
-  one record each, ``statistic`` naming it, and in July 2010 ``average_percent``,
-  ``average_difference``, ``max_below`` and ``max_above`` in place of the first five;
+  one record each, ``statistic`` naming it, and in the two oldest forms
+  ``average_percent``, ``average_difference``, ``max_below`` and ``max_above`` in place of
+  the first five;
 - **units**: ``mN_unit_descrN``, ``mN_unit_descriptionN`` and ``mN_Unit_DescriptionN``,
   and the reliability tables' ``commodity_label``;
 - **layout**, attributes that hold no label of a value: ``TextboxN``, ``textboxN``,
@@ -43,13 +44,14 @@ root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010'
 ``<srNN>`` does not hold exactly one ``<Report>``, or whose ``page_title`` names no report and
 page number. A file is read whole or refused, never a part of its pages.
 
-**The two older forms** (``OBSERVED.md``, "Older and revised files"). Each difference is read
-where it stands, whatever else the file has:
+**The three older forms** (``OBSERVED.md``, "Older and revised files"). Each difference is
+read where it stands, whatever else the file has:
 
 - the first file, July 2010's, writes every element in the namespace ``wasde``, which is left
   out, with an ``xsi:schemaLocation`` on its root, and names the root and each page with
   ``name`` for ``Name``;
-- until October 2014 the ``<Report>`` of pages 35 to 37 holds the page's name alone, and its
+- until April 2011 at least pages 35 to 37 have the four other statistics above;
+- until July 2015 the ``<Report>`` of pages 35 to 37 holds the page's name alone, and its
   first report item states the rest (``_ON_FIRST_ITEM``): the month as ``ReportDate``,
   ``m1_ReportDate`` or ``Textbox1``, the page's title as ``sub_report_header``, the table's
   title and subtitle under their own names, and the notes as ``page1_notes`` or ``footnote``.
@@ -98,8 +100,8 @@ the record's region, ``region_source`` ``"title"``. Where it states no commodity
 
 **Units.** ``unit`` carries only what the file states for the row or the page
 (https://github.com/xippios/sdk-usda-wasde/pull/3): on the reliability pages ``average``,
-``smallest`` and ``largest``, and July 2010's ``average_difference``, ``max_below`` and
-``max_above``, take the nearest ``commodity_label`` of their table at or before them; on a
+``smallest`` and ``largest``, and the oldest forms' ``average_difference``, ``max_below``
+and ``max_above``, take the nearest ``commodity_label`` of their table at or before them; on a
 page whose XML holds no unit attribute a table value takes its table's
 ``sub_report_subtitle`` as printed (pages 8 to 10 and 18 to 30); a page whose XML holds
 unit attributes, the U.S. pages, leaves it ``None``, since the XML repeats every unit row
@@ -190,7 +192,7 @@ _LABELLED_STATISTICS = frozenset(
     {"average", "smallest", "largest", "average_difference", "max_below", "max_above"}
 )
 """The statistics in the unit a reliability table's ``commodity_label`` names, which the
-workbook prints over their columns: the last three are July 2010's."""
+workbook prints over their columns: the last three are the two oldest forms'."""
 _LAYOUT = re.compile(
     r"[Tt]extbox\d+|FormatFiller\d+|ReportFiller\d+|m\d+_filler\d+|m\d+_formatfiller\d+"
     r"|commodity_attribute\d+|m\d+_attribute_title\d+"
@@ -210,7 +212,7 @@ _ON_FIRST_ITEM: Mapping[str, str] = {
     "footnote": "sub_report_footer",
 }
 """The attributes by which the first report item of pages 35 to 37 states its page's until
-October 2014, each with the page's own name for it (``OBSERVED.md``)."""
+July 2015, each with the page's own name for it (``OBSERVED.md``)."""
 _MONTH = re.compile(r"[A-Z][a-z]+ \d{4}")
 _NAMESPACE = "{wasde}"
 """The namespace of every element of July 2010's file, as ``ElementTree`` writes it."""

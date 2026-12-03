@@ -266,34 +266,86 @@ Observed: 2026-10-28, in `wasde1026.xml`, every page; the six samples under
 
 ### Older and revised files
 
-A probe of 2026-11-27 (`scripts/probe_releases.py`) read eight files of seven releases
-with the package's readers, two keyless requests a file, each sent once:
+The reader reads these 29 XML files of 26 months whole, 30 pages and 34 tables each, at least
+one of each year from 2010 to 2026. They were downloaded without a key on 2026-11-23, 2026-11-27
+and 2026-12-03, those of the last two days by `scripts/probe_releases.py`, but the second of
+August 2013, by `scripts/cut_sample.py`. A form is named after the month of the sample that
+holds it:
 
-| Month | Release | File | Bytes | sha256 | Read |
-| --- | --- | --- | --- | --- | --- |
-| 2010-07 | 95659 | wasde-07-09-2010.xml | 3719364 | e32c2378a008cf9fe5f6ba2861863c0cd78f5e89587a2abb56caa57c577908ed | refused: the root is `<{wasde}Report>` with `name` and `xsi:schemaLocation`, not `<Report Name="wasde">` |
-| 2010-07 | 95659 | wasde-07-09-2010.xls | 304128 | baddad70943d2e72f3ad2c0178de13bccea903685b57ad0e6ed756581b538fd5 | the eleven block titles of pages 12 to 15 (XLS, below) |
-| 2011-07 | 95646 | wasde-07-12-2011.xml | 2121380 | 10c2bf1fcad64b3677a2d664d6fdbab6558f3d176b95e976adc76292522b0404 | refused: `sr35`'s `<Report>` lacks `Report_Month` and `page_title` |
-| 2013-08 | 95621 | ORIGwasde-08-12-2013.xml | 2129780 | 072337623d4242742abb994af4abfe73021089ee0bfa7de0f883f3ebae90cd15 | refused: as 2011-07 |
-| 2014-10 | 95607 | wasde-10-10-2014.xml | 2082761 | db9cea77ef6a98b434bb6a09ee71698a24b68b66af28bf27787f622c51308e68 | refused: as 2011-07 |
-| 2020-10 | 95533 | latest.xml | 2033128 | 91b6ad1ff5c86636523e8cb7dcf646e88f9288da08e82b42e03c11baab2d6195 | 6473 records |
-| 2024-12 | 95483 | wasde1224v2.xml | 2052263 | 71bc46339a77ceca168ee97b0d37db5d1411ab8b2387b7aecfe7f991d324977c | 6543 records |
-| 2025-05 | 96165 | wasde0525v2.xml | 2024450 | b7a133dabca19e9f85dc4c1323c3dd0d0c89b62c85542d9943e04ebda644ab2b | 6477 records |
+| Month | Release | File | Bytes | sha256 | Form | Records |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2010-07 | 95659 | wasde-07-09-2010.xml | 3719364 | e32c2378a008cf9fe5f6ba2861863c0cd78f5e89587a2abb56caa57c577908ed | July 2010 | 6189 |
+| 2010-08 | 95658 | wasde-08-12-2010.xml | 3718176 | ca73a81d35aede57a63cc03825b4f3e2e48570df5954b011dba86842e5cfe105 | April 2011 | 6189 |
+| 2010-10 | 95656 | wasde-10-08-2010.xml | 2114658 | 0c372e89d9c305a19aac2328e1089705f9e7c433780099da6975982d2853ac10 | April 2011 | 6192 |
+| 2011-01 | 95652 | wasde-01-12-2011.xml | 2107948 | 5c48758c5200582c23a745cb7c398f42d29d35a67528fd7562a05b1092dc1e1a | April 2011 | 6199 |
+| 2011-04 | 95649 | wasde-04-08-2011.xml | 2112947 | 6efb60f1937d05e26be6f86f43194c96de71d0cae89159cad6a45048a7293129 | April 2011 | 6203 |
+| 2011-07 | 95646 | wasde-07-12-2011.xml | 2121380 | 10c2bf1fcad64b3677a2d664d6fdbab6558f3d176b95e976adc76292522b0404 | October 2014 | 6283 |
+| 2012-08 | 95633 | wasde-08-10-2012.xml | 2115777 | 174eb78cba36f287d3cdbdab3889432d43dc362ad630d77b761a223a28c3441d | October 2014 | 6275 |
+| 2013-07 | 95622 | wasde-07-11-2013.xml | 2130773 | 8fb87c1c2bc05ea258af4b696e7b12108aa7d1086fbcde7a97a503e1d0deef96 | October 2014 | 6311 |
+| 2013-08 | 95621 | ORIGwasde-08-12-2013.xml | 2129780 | 072337623d4242742abb994af4abfe73021089ee0bfa7de0f883f3ebae90cd15 | October 2014 | 6311 |
+| 2013-08 | 95621 | wasde-08-12-2013.xml | 2129780 | 072337623d4242742abb994af4abfe73021089ee0bfa7de0f883f3ebae90cd15 | October 2014 | 6311 |
+| 2014-10 | 95607 | wasde-10-10-2014.xml | 2082761 | db9cea77ef6a98b434bb6a09ee71698a24b68b66af28bf27787f622c51308e68 | October 2014 | 6290 |
+| 2015-04 | 95601 | wasde-04-09-2015.xml | 2084289 | db9bad6e4fb91a57a4263e2af1f2d2ef7705a051e1e8efdd8a17772aba77031f | October 2014 | 6309 |
+| 2015-07 | 95598 | wasde-07-10-2015.xml | 2049484 | c7ad8395e8faf4d66308bc363aa8a95983f12de5f76f490a64103f8fa6a6e29f | October 2014 | 6265 |
+| 2015-08 | 95597 | wasde-08-12-2015.xml | 1986093 | 9035d21eeeef776d80f23a25c204e907623e43aad61d0abd84e7050572c7f0b6 | October 2026 | 6237 |
+| 2015-10 | 95595 | wasde-10-09-2015.xml | 1985743 | e7fb80503592efd638012c97247c6411eeb545be37e764ee798853de79ceea84 | October 2026 | 6237 |
+| 2016-10 | 95583 | wasde-10-12-2016.xml | 1985425 | d1dc6bebc99f3250026bfbcc66a1d0dd1fa19466ac7acbe1e554a5f2d6fbb6a7 | October 2026 | 6237 |
+| 2017-11 | 95570 | wasde-11-09-2017.xml | 1985110 | ac283becc269b1c7aab8bdc78b58ab480ea53f274974690fbf8219a6d9dfdab3 | October 2026 | 6237 |
+| 2018-08 | 95561 | wasde-08-10-2018.xml | 1985649 | 354b4f273f5ce16b13210334e657b18d58ba7fe56195d411c6aec81b54316756 | October 2026 | 6237 |
+| 2018-12 | 95556 | latest.xml | 3454224 | 27ff2c80034616c654e2e46efbac801b751f539763178cd72ac6cd3ec3e2d00e | October 2026 | 6237 |
+| 2019-11 | 95546 | latest.xml | 2032160 | d57a2be34a292177b4f99859e7115eb0d0fc90f8cc4b02d998d9bddfd7b1491d | October 2026 | 6473 |
+| 2019-11 | 95545 | latest.xml | 2032160 | d57a2be34a292177b4f99859e7115eb0d0fc90f8cc4b02d998d9bddfd7b1491d | October 2026 | 6473 |
+| 2019-11 | 95544 | latest.xml | 2032160 | d57a2be34a292177b4f99859e7115eb0d0fc90f8cc4b02d998d9bddfd7b1491d | October 2026 | 6473 |
+| 2020-10 | 95533 | latest.xml | 2033128 | 91b6ad1ff5c86636523e8cb7dcf646e88f9288da08e82b42e03c11baab2d6195 | October 2026 | 6473 |
+| 2021-02 | 95529 | latest.xml | 2032107 | b005dcda8c124385a03ed16129b31f0c2e5d6a081e209e6897d76a7316503509 | October 2026 | 6481 |
+| 2022-09 | 95510 | wasde0922.xml | 2034775 | 05fca8f281d757a10f540ea65a007b2e033bf76a48a3045e4386525aa34f83c5 | October 2026 | 6495 |
+| 2023-10 | 95497 | wasde1023.xml | 2053092 | ef7f11aa7e7fc3233402d1cd254b6754c9278c82bf94ed68a4a6828e0d5984ff | October 2026 | 6543 |
+| 2024-12 | 95483 | wasde1224v2.xml | 2052263 | 71bc46339a77ceca168ee97b0d37db5d1411ab8b2387b7aecfe7f991d324977c | October 2026 | 6543 |
+| 2025-05 | 96165 | wasde0525v2.xml | 2024450 | b7a133dabca19e9f85dc4c1323c3dd0d0c89b62c85542d9943e04ebda644ab2b | October 2026 | 6477 |
+| 2026-11 | 796142 | wasde1126.xml | 2052149 | c285bbba0e9228dfa91f255cdbdacc7612718162d264fe09fe53050ce016780a | October 2026 | 6543 |
 
-The first XML, July 2010's, writes its elements in a namespace and names its pages with
-`name`, not `Name`, so the reader refuses it at its root. In 2011-07, 2013-08 and 2014-10
-the reader refuses the reliability pages 35 to 37 only: their `<Report>` holds its name
-and no `Report_Month`, `page_title` or `sub_report_title`; read page by page, the other
-27 pages of each give 5653, 5681 and 5660 records. The three files of 2020-10 to 2025-05,
-among them two reposted months whose names carry `v2` and one `latest.xml`, read whole,
-their pages 12 to 15 under the same four titles as in October 2026. 2013-08's file was
-read by its name, `ORIGwasde-08-12-2013.xml`, the original, which the release lists before
-the revision. The months read stand for no month between them: the parser of each older
-layout is https://github.com/xippios/sdk-usda-wasde/issues/19.
+Beside layout fillers, the forms differ in how a file names its elements and in pages 35 to 37
+alone:
 
-Observed: 2026-11-27, in the files above, downloaded through ESMIS's `findById` and file
-URLs; recording `tests/fixtures/release_find_by_id/95659.json`, July 2010's release and
-its files.
+- **July 2010**, the first XML: every element stands in the namespace `wasde`, the root carries
+  an `xsi:schemaLocation`, and the root and each page name themselves with `name`, not `Name`.
+  The `<Report>` of pages 35 to 37 holds that name alone. The page's first table states the
+  rest: the month as `ReportDate` (page 35), `m1_ReportDate` (36) or `Textbox1` (37), the page's
+  title as `sub_report_header`, the table's as `sub_report_title`, a `sub_report_subtitle`
+  (`Differences between projected & final estimate, …`) and the notes as `page1_notes` (35) or
+  `footnote` (36); page 37's stand on its last table as `sub_report_footer`, as they do today. A
+  row has six statistics: `average_percent`, `average_difference`, `max_below`, `max_above`,
+  `below_final` and `above_final`.
+- **April 2011**: as July 2010 on pages 35 to 37, with neither the namespace nor the
+  `xsi:schemaLocation`, and with `Name`.
+- **October 2014**: as April 2011, but a row has today's seven statistics (Reliability pages 35
+  to 37, above) and the table no subtitle.
+- **October 2026**: today's, whose `<Report>` states all this on every page.
+
+The form changed between July and August 2010, between April and July 2011 and between July and
+August 2015. The files of May and June 2011 are unread, so the second change is known to these
+three months alone. A file that has none of the four forms is refused whole, after its
+download, with the page, the element and the attribute.
+
+The units of `average_difference`, `max_below` and `max_above` are those of the table, as July
+2010's workbook prints them over the columns. The numbers of pages 35 to 37 are those of the same
+release's workbook, in the same order, in every older month whose workbook was read: 540 in July
+2010, 630 each in August 2012 and July 2013.
+
+| Month | Release | Workbook | Bytes | sha256 |
+| --- | --- | --- | --- | --- |
+| 2010-07 | 95659 | wasde-07-09-2010.xls | 304128 | baddad70943d2e72f3ad2c0178de13bccea903685b57ad0e6ed756581b538fd5 |
+| 2012-08 | 95633 | wasde-08-10-2012.xls | 339968 | c14c80c96092c2bdb5a02d6a997ac1a0a2affd95420a463160e7f891f12efa84 |
+| 2013-07 | 95622 | wasde-07-11-2013.xls | 299520 | dbd0e83faa414fb85287ebc170518836310458e038149c107a485d7ec13481e9 |
+| 2013-07 | 95622 | ORIGwasde-07-11-2013.xls | 343040 | 2ac6429bb98960358176e2b8f1a768069a256ba0e0c2f844bb7662299eb51a17 |
+| 2013-07 | 95622 | R1wasde-07-11-2013.xls | 298496 | 1f2337ab01a487fc5fcf90ace72935bbb73edbc9715267c60742b935e3942a41 |
+
+Observed: 2026-12-03, in the files above, downloaded through ESMIS's `findById` and file
+URLs; samples `tests/fixtures/files/wasde_xml/2010_07_sr18_sr35_sr36_sr37.xml`,
+`tests/fixtures/files/wasde_xml/2011_04_sr35_sr36_sr37.xml` and
+`tests/fixtures/files/wasde_xml/2014_10_sr18_sr35_sr36_sr37.xml`, the three older forms;
+recordings `tests/fixtures/release_find_by_identifier/wasde_page8.json`, the releases of
+2010-02 to 2012-01 with their files, and `tests/fixtures/release_find_by_id/95659.json`.
 
 ## XLS
 
@@ -717,3 +769,22 @@ release; months with more are frequent until 1996, and later 2001-05, 2001-09, 2
 Observed: 2026-10-28, in the 703 releases of `list_releases("wasde")`, every page of
 the list; recording `tests/fixtures/release_find_by_identifier/wasde_page0.json`,
 release 795937 among them.
+
+### The files of a month with several
+
+- **November 2019**: the releases 95544, 95545 and 95546 have one time, 2019-11-08, and one set
+  of names, `latest.pdf`, `latest.txt`, `latest.xls` and `latest.xml`, and their XML is one file,
+  byte for byte.
+- **July 2013**, release 95622: one XML and three workbooks, `ORIGwasde-07-11-2013.xls`,
+  `R1wasde-07-11-2013.xls` and `wasde-07-11-2013.xls`. Pages 8 to 37 are equal in the three, cell
+  for cell. The narrative differs in one word each time: `R1` has "At the $7.10-per-bushel
+  midpoint" for the original's "$7.20", and the file without a prefix also "Australia production
+  is raised 1.0 million tons" for "acres". So the file without a prefix is the last.
+- **August 2013**, release 95621: `ORIGwasde-08-12-2013.xml` and `wasde-08-12-2013.xml` are one
+  file, byte for byte, so the original and the revision have the same figures there. The
+  release's other files were not compared.
+
+Observed: 2026-12-03, in the files listed in Older and revised files, above; recordings
+`tests/fixtures/release_find_by_id/95544.json`, `tests/fixtures/release_find_by_id/95545.json`,
+`tests/fixtures/release_find_by_id/95546.json` and
+`tests/fixtures/download_release_file/wasde-08-12-2013_xml.json`.

@@ -121,7 +121,7 @@ class WasdeRecord(UpstreamModel):
 
     One record per value: a ``cell_valueN``, ``mN_cell_valueN`` or ``wb_value`` of pages
     8 to 34, or one of the statistics of a row of the reliability tables of pages 35 to 37,
-    seven, or July 2010's six (``parse.wasde_xml``). A field under upstream's name holds the
+    seven, or six in the oldest files (``parse.wasde_xml``). A field under upstream's name holds the
     text as printed, line breaks (``"Total\r\nSupply"``), runs of spaces, indents and
     footnote marks (``"Trade 2/"``) kept, and its ``_label`` beside it holds the label as
     read: the line breaks and runs of spaces collapsed to one space, the outer spaces and the
@@ -131,7 +131,7 @@ class WasdeRecord(UpstreamModel):
     Attributes:
         page_title: The page's ``page_title`` as printed, the report's number and the
             page's, e.g. ``" WASDE - 676 - 12"``, on pages 35 to 37 of the files until
-            October 2014 the ``sub_report_header`` of their first table (``"WASDE - 534 - 35"``).
+            July 2015 the ``sub_report_header`` of their first table (``"WASDE - 534 - 35"``).
         page_title_number: The report's number, the first number ``page_title`` prints:
             ``676`` for ``" WASDE - 676 - 12"``.
         report_month: The page's ``Report_Month`` as printed, e.g. ``"October 2026"``, on
@@ -184,9 +184,9 @@ class WasdeRecord(UpstreamModel):
         attribute_group_label: ``attribute_group`` as read, e.g. ``"Hard Red Winter"``.
         statistic: On the reliability pages the name of the value's attribute, the table
             index removed (``average1`` is ``"average"``), e.g.
-            ``"root_mean_square_error"``, in July 2010 ``"average_percent"``,
-            ``"average_difference"``, ``"max_below"`` and ``"max_above"``; ``None`` on pages 8
-            to 34.
+            ``"root_mean_square_error"``, from July 2010 to April 2011 at least
+            ``"average_percent"``, ``"average_difference"``, ``"max_below"`` and
+            ``"max_above"`` in place of the first five; ``None`` on pages 8 to 34.
         unit: What the file states for the row or the page: on pages 8 to 10 and 18 to 30
             the table's ``sub_report_subtitle`` as printed (``"(Million Metric Tons)"``);
             on the reliability pages, for ``average``, ``smallest`` and ``largest``, in July
