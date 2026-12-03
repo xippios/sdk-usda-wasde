@@ -322,10 +322,21 @@ alone:
   to 37, above) and the table no subtitle.
 - **October 2026**: today's, whose `<Report>` states all this on every page.
 
+One more difference does not follow the forms: the cells of page 33 carry a second unit,
+`m1_unit_descr2` (`"Million"`, `" Pounds"`), in the nine files from July 2010 to August 2013, and in
+none from October 2014 on, so the files of the form named October 2014 differ in it. The reader
+passes over it, as over every unit attribute of the U.S. pages.
+
 The form changed between July and August 2010, between April and July 2011 and between July and
 August 2015. The files of May and June 2011 are unread, so the second change is known to these
 three months alone. A file that has none of the four forms is refused whole, after its
 download, with the page, the element and the attribute.
+
+Each of the 29 files holds pages 8 to 37 in that order, each `<srNN>` without an attribute and
+with the number of its page in its `page_title`; no text stands outside an attribute, every
+report item gives values, a cell that gives one carries nothing else, and every row of pages 35
+to 37 gives all of the seven statistics or all of the six, each once. A file that differs in
+one of these is refused whole too, with the page and what it lacks or holds.
 
 The units of `average_difference`, `max_below` and `max_above` are those of the table, as July
 2010's workbook prints them over the columns. The numbers of pages 35 to 37 are those of the same

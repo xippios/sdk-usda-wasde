@@ -38,7 +38,7 @@ scripts/
                    downloaded before (--file), and writes its samples under
                    tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, XLS sheets
                    copied cell by cell with xlwt, a PDF whole) and, if asked, that fixture
-  probe_releases.py  one run of at most 35 requests: a page of WASDE's list, nine older and
+  probe_releases.py  one run of at most 38 requests: a page of WASDE's list, nine older and
                    revised files, and by bisection the two months in which the form of the
                    XML changes, at most four files each; it keeps every answer, records four
                    as fixtures and prints a line a file, the evidence of OBSERVED.md's note

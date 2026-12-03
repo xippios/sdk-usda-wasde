@@ -40,9 +40,17 @@ Any other attribute of a page's ``<Report>`` or of an element inside it raises
 ``ValidationError`` naming the page, the element and the attribute, as does a dimension
 met twice on one path: a layout change upstream breaks the parser loudly, never
 silently (sdk-core ADR-0020, consequences). So does a file that is not well-formed XML, whose
-root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010's, whose
-``<srNN>`` does not hold exactly one ``<Report>``, or whose ``page_title`` names no report and
-page number. A file is read whole or refused, never a part of its pages.
+root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010's, that holds
+no page, a page twice or out of order, or a text outside an attribute, and a page whose
+``<srNN>`` has an attribute or does not hold exactly one ``<Report>``, whose ``page_title``
+names no report and page number or another page than ``<srNN>`` does, whose ``<Report>``
+holds no report item, or that has a report item that gives no value or a row of pages 35 to
+37 whose statistics are not all of today's seven or all of the older six (``_ROWS``). Asked
+for ``pages``, as the tasks ask for ``PAGES``, a file that does not hold exactly those is
+refused too, naming those it lacks. A file is read whole or refused, never a part of its
+pages. What the parser cannot notice is a value or a label under a name of the layout, which
+reads as one of the layout's own texts and empty cells that every file holds, and a row or a
+row group left out, which leaves its table shorter.
 
 **The three older forms** (``OBSERVED.md``, "Older and revised files"). Each difference is
 read where it stands, whatever else the file has:
@@ -126,7 +134,8 @@ alike, or ``None`` where the footer has none.
 
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Container, Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
@@ -145,10 +154,14 @@ from xippios.usda.wasde.models import (
     WasdeRecord,
 )
 
-__all__ = ["LAYOUT", "label", "marks", "parse_wasde_xml"]
+__all__ = ["LAYOUT", "PAGES", "label", "marks", "parse_wasde_xml"]
 
 FILE_KIND = "wasde.xml"
 """The file kind, as messages name it."""
+
+PAGES = range(8, 38)
+"""The printed pages of a month's XML, 8 to 37, each one ``<srNN>``, in this order: every file
+read holds all 30 (``OBSERVED.md``), and the tasks ask a month's file for them."""
 
 LAYOUT: Mapping[str, tuple[str, ...]] = {
     "U.S. Feed Grain and Corn Supply and Use": ("FEED GRAINS", "CORN"),
@@ -186,6 +199,28 @@ _STATISTIC = re.compile(
     r"(root_mean_square_error|confidence_interval|average|smallest|largest|below_final"
     r"|above_final|average_percent|average_difference|max_below|max_above)\d*"
 )
+_ROWS: Mapping[str, tuple[str, ...]] = {
+    "today's seven": (
+        "root_mean_square_error",
+        "confidence_interval",
+        "average",
+        "smallest",
+        "largest",
+        "below_final",
+        "above_final",
+    ),
+    "the older six": (
+        "average_percent",
+        "average_difference",
+        "max_below",
+        "max_above",
+        "below_final",
+        "above_final",
+    ),
+}
+"""The statistics that a row of pages 35 to 37 gives, all of one of the two, each once, in every
+file read (``OBSERVED.md``): today's, and those of the files from July 2010 to April 2011 at
+least."""
 _UNIT = re.compile(r"m\d+_(?:unit_descr|unit_description|Unit_Description)\d+")
 _COMMODITY_LABEL = "commodity_label"
 _LABELLED_STATISTICS = frozenset(
@@ -460,6 +495,7 @@ def _walk(
                 "(docs/upstream/OBSERVED.md)",
                 {"report": walk.item.report, "element": element.tag, "attribute": name},
             )
+    _statistics(walk, element, [name for name, _ in values if name is not None])
     for statistic_name, text in values:
         if statistic_name is None:
             unit = walk.item.unit
@@ -468,6 +504,53 @@ def _walk(
         walk.records.append(_record(walk.item, labels, statistic_name, unit, text))
     for child in element:
         _walk(child, labels, walk)
+
+
+def _statistics(walk: _Walk, element: ET.Element, found: list[str]) -> None:
+    """Refuse a row whose statistics are not all of one kind of ``_ROWS``, each once."""
+    if not found or any(sorted(found) == sorted(row) for row in _ROWS.values()):
+        return
+    name, row = max(_ROWS.items(), key=lambda pair: len(set(pair[1]) & set(found)))
+    lacks = [statistic for statistic in row if statistic not in found]
+    more = list((Counter(found) - Counter(row)).elements())
+    differs = [f"lacks {lacks}"] if lacks else []
+    differs += [f"has {more}"] if more else []
+    _refuse(
+        f"{walk.item.report} {walk.item.element}: <{element.tag}> gives the statistics {found}, "
+        "where a row of pages 35 to 37 gives today's seven or the older six: against "
+        f"{name} it {' and '.join(differs)}",
+        {"report": walk.item.report, "element": element.tag, "statistics": found},
+    )
+
+
+def _texts(name: str, holder: ET.Element) -> None:
+    """Refuse a text in the page or after it: every file states all in attributes."""
+    for node in holder.iter():
+        if node.text is not None and node.text.strip():
+            _refuse(
+                f"{name}: <{node.tag}> holds the text {node.text.strip()!r}, where the file "
+                "states every value and label in an attribute",
+                {"report": name, "element": node.tag},
+            )
+        if node.tail is not None and node.tail.strip():
+            _refuse(
+                f"{name}: the text {node.tail.strip()!r} stands after <{node.tag}>, where the "
+                "file states every value and label in an attribute",
+                {"report": name, "element": node.tag},
+            )
+
+
+def _span(pages: Iterable[int]) -> str:
+    """Page numbers in order, a run of more than three as one: ``"9 to 34, 37"``."""
+    runs: list[list[int]] = []
+    for page in sorted(pages):
+        if runs and page == runs[-1][-1] + 1:
+            runs[-1].append(page)
+        else:
+            runs.append([page])
+    return ", ".join(
+        f"{run[0]} to {run[-1]}" if len(run) > 3 else ", ".join(map(str, run)) for run in runs
+    )
 
 
 def _commodities(
@@ -519,8 +602,16 @@ def _on_first_item(name: str, item: ET.Element) -> dict[str, str]:
     return stated
 
 
-def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list[WasdeRecord]:
-    """The records of one page, ``<srNN>``, which holds the page's one ``<Report>``."""
+def _page(
+    holder: ET.Element, block_titles: Mapping[int, Sequence[str]]
+) -> tuple[int, list[WasdeRecord]]:
+    """The printed number and the records of one page, ``<srNN>``, which holds one ``<Report>``."""
+    if holder.attrib:
+        _refuse(
+            f"<{holder.tag}> has the attributes {sorted(holder.attrib)}, where a page's element "
+            "has none",
+            {"element": holder.tag},
+        )
     reports = list(holder)
     if len(reports) != 1 or reports[0].tag != "Report":
         _refuse(
@@ -533,6 +624,9 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
     name = attributes.get("Name")
     if name is None:
         _refuse(f"<{holder.tag}>'s <Report> lacks ['Name']", {"element": holder.tag})
+    if not items:
+        _refuse(f"{name}: the page's <Report> holds no report item", {"report": name})
+    _texts(name, holder)
     stated = _on_first_item(name, items[0]) if items and set(attributes) == {"Name"} else {}
     attributes |= {page_key: items[0].attrib[key] for page_key, key in stated.items()}
     missing = [field for field in _PAGE_FIELDS if field not in attributes]
@@ -567,6 +661,12 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
     footnotes = _by_item(footers, len(items), "footer", name)
     unit_rows = any(_UNIT.fullmatch(key) for node in report.iter() for key in node.attrib)
     page = int(numbers.group(2))
+    if holder.tag != f"sr{page:02d}":
+        _refuse(
+            f"{name}: <{holder.tag}> holds the page_title {attributes['page_title']!r}, page "
+            f"{page}, which stands in <sr{page:02d}>",
+            {"report": name, "element": holder.tag, "page_title": attributes["page_title"]},
+        )
     records: list[WasdeRecord] = []
     for index, child in enumerate(items):
         table = tables[index]
@@ -592,8 +692,14 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
         if index == 0:
             read.update(stated.values())
         _walk(child, {}, walk, read=read)
+        if not walk.records:
+            _refuse(
+                f"{name} {child.tag}: the report item gives no value: no cell_value, wb_value or "
+                "statistic of the layout the parser knows (docs/upstream/OBSERVED.md)",
+                {"report": name, "element": child.tag},
+            )
         records += walk.records
-    return records
+    return page, records
 
 
 def _root(path: Path) -> ET.Element:
@@ -612,11 +718,20 @@ def _root(path: Path) -> ET.Element:
             f'the root is <{root.tag}> with {sorted(root.attrib)}, not <Report Name="wasde">',
             {"element": root.tag},
         )
+    if root.text is not None and root.text.strip():
+        _refuse(
+            f"the root holds the text {root.text.strip()!r}, where the file states every value "
+            "and label in an attribute",
+            {"element": root.tag},
+        )
     return root
 
 
 def parse_wasde_xml(
-    path: str | PathLike[str], *, block_titles: Mapping[int, Sequence[str]] | None = None
+    path: str | PathLike[str],
+    *,
+    block_titles: Mapping[int, Sequence[str]] | None = None,
+    pages: Collection[int] | None = None,
 ) -> list[WasdeRecord]:
     """Every value of a WASDE release's XML file, one record each, in the file's order.
 
@@ -633,14 +748,40 @@ def parse_wasde_xml(
             ``parse.wasde_xls.read_block_titles`` reads them, e.g. ``{12: ["FEED GRAINS",
             "CORN"], ...}``; ``None`` (the default) reads none, and those pages' records
             take their commodity from ``LAYOUT``.
+        pages: The printed pages the file holds, each, e.g. ``PAGES``, pages 8 to 37, all
+            of a month's file, as the tasks ask for them; ``None`` (the default) reads the
+            pages the file holds, as of a sample cut to some.
 
     Raises:
         ValidationError: The file is not well-formed XML, its root is not
-            ``<Report Name="wasde">`` nor July 2010's, or it holds an attribute, a structure
-            or a count of titles or tables the parser does not know; the message names the
-            page, the element and the attribute.
+            ``<Report Name="wasde">`` nor July 2010's, it holds an attribute, a text, a
+            structure or a count of titles, tables, pages or statistics the parser does not
+            know, or it does not hold the ``pages`` asked for; the message names the page, the
+            element and the attribute, or the pages it lacks.
     """
     records: list[WasdeRecord] = []
+    read: list[int] = []
     for holder in _root(Path(path)):
-        records += _page(holder, block_titles or {})
+        page, found = _page(holder, block_titles or {})
+        if read and page <= read[-1]:
+            _refuse(
+                f"<{holder.tag}> follows <sr{read[-1]:02d}>, where a file holds each page once, "
+                "in order",
+                {"element": holder.tag},
+            )
+        read.append(page)
+        records += found
+    if not read:
+        _refuse("the file holds no page", str(path))
+    if pages is not None:
+        lacks = sorted(set(pages) - set(read))
+        more = sorted(set(read) - set(pages))
+        if lacks or more:
+            differs = [f"lacks {_span(lacks)}"] if lacks else []
+            differs += [f"holds {_span(more)} besides"] if more else []
+            _refuse(
+                f"the file holds pages {_span(read)}, where {_span(pages)} were asked for: it "
+                f"{' and '.join(differs)}",
+                {"pages": read, "asked": sorted(pages)},
+            )
     return records

@@ -5,20 +5,22 @@ that holds it, and refuses any other (https://github.com/xippios/sdk-usda-wasde/
 Which month has which form stands in no document of upstream, so one run of this script reads:
 
 - page 8 of ESMIS's list of WASDE's releases, which holds 2010 and 2011, 1 request;
-- the nine files of ``PROBES``, 2 requests each, the release and the file;
+- the nine files of ``PROBES``, 2 requests each, the release and the file, and once more each
+  of the three releases of November 2019, whose answer is recorded first (``RECORDED``);
 - and by bisection at most four files for each of the two changes, 2 requests each: between
   July 2010 and July 2011, whose releases that page lists, and between October 2014 and October
   2015 (``SPAN_2014``). The four months at the ends were read before.
 
-That is ``LIMIT``, 35 requests without a key, which the run checks before each file and never
+That is ``LIMIT``, 38 requests without a key, which the run checks before each file and never
 passes. The answers that stay as fixtures, the list's page and the three releases of November
-2019, are sent by core's ``send_once`` through this package's client, with the file of each of
-those releases, once each and never retried, since core's recorder needs the exchange, which no
-task of xippios-usda-esmis returns (conventions §10; sdk-core ADR-0066, decision 3). Every
-other request is xippios-usda-esmis's ``download_release_file`` (conventions §2; sdk-core
-ADR-0021), whose client sends each up to 4 times where it fails in transit or meets a 429 or a
-5xx: ``ATTEMPTS``, 119, counts them all. Its cache answers the lookups of July 2013's release
-after the first within 300 seconds, so a run usually sends 3 requests fewer.
+2019, are sent by core's ``send_once`` through this package's client, once each and never
+retried, since core's recorder needs the exchange, which no task of xippios-usda-esmis returns
+(conventions §10; sdk-core ADR-0066, decision 3). Every other request, each file among them,
+is xippios-usda-esmis's ``download_release_file`` (conventions §2; sdk-core ADR-0021), which
+reads the release again, and whose client sends each up to 4 times where it fails in transit
+or meets a 429 or a 5xx: ``ATTEMPTS``, 140, counts them all. Its cache answers the lookups of
+July 2013's release after the first within 300 seconds, so a run usually sends 3 requests
+fewer.
 
 ``--keep DIR`` runs it once. Each file is written to DIR as it arrives, as
 ``<release>_<name>``, with its line of ``manifest.tsv`` (the month, the release, the name, the
@@ -28,7 +30,9 @@ has, and the last lines the two months of each change. The run stops at the firs
 fails and is not sent again: a folder that holds a manifest, which the run writes first, is
 refused. ``--from DIR`` reads the kept files again without a request. The run of 2026-12-03
 found a form between July 2010's and October 2014's, so three changes
-(``docs/upstream/OBSERVED.md``, "Older and revised files"). Run from the repository root::
+(``docs/upstream/OBSERVED.md``, "Older and revised files"); it sent the three files of
+November 2019 through this package's client, after their releases, 35 requests. Run from the
+repository root::
 
     uv run python scripts/probe_releases.py --keep .local/probe
     uv run python scripts/probe_releases.py --from .local/probe
@@ -118,14 +122,15 @@ LIST_PAGE = 8
 FILES_A_CHANGE = 4
 """The most files read for one change, which tell it among eleven months."""
 
-LIMIT = 1 + 2 * len(PROBES) + 2 * 2 * FILES_A_CHANGE
-"""The most requests a run sends, 35, each counted once (the maintainer's count of 2026-12-03)."""
+LIMIT = 1 + 2 * len(PROBES) + len(RECORDED) + 2 * 2 * FILES_A_CHANGE
+"""The most requests a run sends, 38, each counted once: the 35 of the maintainer's count of
+2026-12-03 and a second read of each release recorded, by esmis's download of its file."""
 
-SENT_ONCE = 1 + 2 * len(RECORDED)
-"""The requests sent through core's recorder, which retries none: 7."""
+SENT_ONCE = 1 + len(RECORDED)
+"""The requests sent through core's recorder, which retries none: 4."""
 
 ATTEMPTS = SENT_ONCE + (LIMIT - SENT_ONCE) * RetryPolicy().max_attempts
-"""The most attempts a run makes, 119: esmis's client has core's default ``RetryPolicy``, 4."""
+"""The most attempts a run makes, 140: esmis's client has core's default ``RetryPolicy``, 4."""
 
 PAGES = ("sr35", "sr36", "sr37")
 """The reliability pages, where the forms differ."""
@@ -297,20 +302,23 @@ class Run:
         return form_of(path) if probe.name.endswith(".xml") else frozenset()
 
     async def record(self, probe: Probe) -> None:
-        """A release recorded as a fixture, and its file, each sent once: 2 requests."""
-        self.take(2)
+        """A release recorded, sent once, then its file by esmis's download: 3 requests."""
+        self.take(3)
         (release,) = await self.recorded(
             f"/api/v1/release/findById/{probe.release}", "release_find_by_id", str(probe.release)
         )
-        urls = [file.url for file in release.release_files() if file.name == probe.name]
-        if len(urls) != 1:
-            raise Stop(f"release {probe.release} lists {len(urls)} files named {probe.name}")
-        response = await self.get(urls[0])
-        self.keep(probe, urls[0], response.content, datetime.now(UTC))
+        named = [file for file in release.release_files() if file.name == probe.name]
+        if len(named) != 1:
+            raise Stop(f"release {probe.release} lists {len(named)} files named {probe.name}")
+        await self.fetch(probe)
 
     async def download(self, probe: Probe) -> Form:
         """A file by esmis's ``download_release_file``: 2 requests."""
         self.take(2)
+        return await self.fetch(probe)
+
+    async def fetch(self, probe: Probe) -> Form:
+        """The file by esmis's ``download_release_file``, its requests counted already."""
         dest = self.directory / f"{probe.release}_{probe.name}"
         answer = await esmis.download_release_file_async(probe.release, dest=dest, name=probe.name)
         url = str(answer.meta.request["url"])

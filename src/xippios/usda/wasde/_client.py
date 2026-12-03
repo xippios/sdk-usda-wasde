@@ -7,7 +7,7 @@ release's file, but for the requests they record; the snapshot's two pages of ES
 go through the client that core's refresh frame builds (``scripts/refresh_upstream.py``;
 conventions §3). It stays for those requests, which the scripts send by core's
 ``send_once``: the file's GET where ``scripts/cut_sample.py`` records the download's
-fixture, and the page of WASDE's list and the three releases with their files whose answers
+fixture, and the page of WASDE's list and the three releases whose answers
 ``scripts/probe_releases.py`` records. Core's recorder sends through the source's own client
 and returns the exchange, which no task of xippios-usda-esmis does, and a script imports
 nothing private of its dependency (https://github.com/xippios/sdk-usda-wasde/issues/29).

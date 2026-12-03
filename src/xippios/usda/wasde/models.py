@@ -189,10 +189,11 @@ class WasdeRecord(UpstreamModel):
             ``"max_above"`` in place of the first five; ``None`` on pages 8 to 34.
         unit: What the file states for the row or the page: on pages 8 to 10 and 18 to 30
             the table's ``sub_report_subtitle`` as printed (``"(Million Metric Tons)"``);
-            on the reliability pages, for ``average``, ``smallest`` and ``largest``, in July
-            2010 ``average_difference``, ``max_below`` and ``max_above``, the nearest
-            ``commodity_label`` of the table at or before the value (``"Million
-            Bushels"``); ``None`` on the U.S. pages, whose XML states no unit per row.
+            on the reliability pages, for ``average``, ``smallest`` and ``largest``, and from
+            July 2010 to April 2011 at least for ``average_difference``, ``max_below`` and
+            ``max_above``, the nearest ``commodity_label`` of the table at or before the
+            value (``"Million Bushels"``); ``None`` on the U.S. pages, whose XML states no
+            unit per row.
         unit_label: ``unit`` as read, e.g. ``"(Million Metric Tons)"``.
         value: The value as printed, e.g. ``"2,141"``, ``"-4"``, ``"10.45 *"``, ``"3/"``.
         value_number: ``value`` as a number, its thousands separators and its marks left

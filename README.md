@@ -13,7 +13,9 @@ with their files, and of a month's release its XML, its XLS and its PDF. The XML
 printed pages 8 to 37, are read as one record per value from July 2010 on, in four forms, which
 the files read of each year from 2010 to 2026 have (`docs/upstream/OBSERVED.md`, "Older and
 revised files"). A file of another form is refused whole, with `ValidationError` after its
-download. On pages 12 to 15, whose XML names no table's commodity,
+download, and so is one that lacks a page, states a value outside an attribute or gives a row of
+pages 35 to 37 other statistics. A value or a label under a name of the layout's own texts, or a
+row left out, is not noticed. On pages 12 to 15, whose XML names no table's commodity,
 the record reads the block titles of the same release's XLS, and where the XLS does not give
 one for each table a fixed table of the report's layout, which the package writes by hand
 (sdk-core ADR-0060, decision 7, amendment 2026-11-29). The narrative is read from the XLS's

@@ -87,7 +87,7 @@ from xippios.usda.wasde.models import (
 )
 from xippios.usda.wasde.parse.wasde_pdf import parse_wasde_pdf
 from xippios.usda.wasde.parse.wasde_xls import parse_wasde_xls, read_block_titles
-from xippios.usda.wasde.parse.wasde_xml import parse_wasde_xml
+from xippios.usda.wasde.parse.wasde_xml import PAGES, parse_wasde_xml
 
 __all__ = [
     "get_data",
@@ -305,9 +305,10 @@ async def _read(
     """The records of the month's XML, the XLS's block titles read where ``needs_xls`` asks.
 
     The release is the month's latest that carries an XML file. Its XML is downloaded into a
-    temporary directory and parsed, its records of pages 12 to 15 taking their commodity from
-    the fixed table of the layout; where ``needs_xls`` asks it of those records and the
-    release has an XLS, the XLS is downloaded and the XML read again with its block titles.
+    temporary directory and parsed, refused unless it holds pages 8 to 37 (``PAGES``), its
+    records of pages 12 to 15 taking their commodity from the fixed table of the layout;
+    where ``needs_xls`` asks it of those records and the release has an XLS, the XLS is
+    downloaded and the XML read again with its block titles.
     An XLS that cannot be read, its download refused, its workbook one xlrd cannot read or
     its sheets giving no page as many titles as tables, leaves the layout's. The answer names
     ``xls_url`` where a record reads its commodity from the XLS, and else none. The directory
@@ -330,7 +331,7 @@ async def _read(
         downloaded = await esmis.download_release_file_async(
             int(release.id), format="xml", dest=xml
         )
-        records = _parsed(downloaded, release, lambda: parse_wasde_xml(xml))
+        records = _parsed(downloaded, release, lambda: parse_wasde_xml(xml, pages=PAGES))
         if needs_xls(records) and "xls" in {file.format for file in release.files}:
             xls = Path(directory) / "release.xls"
             try:
@@ -342,7 +343,9 @@ async def _read(
                 titles = {}
             if titles:
                 records = _parsed(
-                    downloaded, release, lambda: parse_wasde_xml(xml, block_titles=titles)
+                    downloaded,
+                    release,
+                    lambda: parse_wasde_xml(xml, block_titles=titles, pages=PAGES),
                 )
                 if any(record.commodity_source == "xls" for record in records):
                     xls_url = str(workbook.meta.request["url"])
