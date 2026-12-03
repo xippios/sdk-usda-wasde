@@ -13,8 +13,9 @@ esmis's client answers a second read of a page or a release from its cache. Thre
 fixtures of the XML, whose bodies are samples of whole pages
 (``download_release_file/wasde1026_xml.json``, ``files/wasde_xml/sr08_sr35_sr36.xml``;
 ``wasde1026_xml_sr11_sr24.json``, ``sr11_sr24.xml``; ``wasde1026_xml_sr14.json``,
-``sr14.xml``, cut on 2026-11-27), so a task replays as the parser reads that sample, and
-one of the XLS (``wasde1026_xls.json``), whose body is the six-sheet sample
+``sr14.xml``, cut on 2026-11-27), so a task replays as the parser reads that sample, the
+pages a task asks for of a month's file left to one test and to the live suite, and one of
+the XLS (``wasde1026_xls.json``), whose body is the six-sheet sample
 ``files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls``. The PDF path of
 ``get_report_text`` replays release 95659 of 2010-07 (``release_find_by_id/95659.json``)
 and the download of its PDF, whole (``download_release_file/wasde-07-09-2010_pdf.json``).
@@ -63,6 +64,7 @@ from xippios.usda.wasde.parse import (
     parse_wasde_xls,
     parse_wasde_xml,
     read_block_titles,
+    wasde_xml,
 )
 from xippios.usda.wasde.parse.wasde_xml import label
 
@@ -107,6 +109,16 @@ def replay_pages(replay_fixture: ReplayFixture) -> list[respx.Route]:
         replay_fixture("release_find_by_identifier", f"wasde_page{page}", match_params=["page"])
         for page in (0, 1)
     ]
+
+
+@pytest.fixture(autouse=True)
+def read_as_cut(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The XML fixtures' bodies are samples, cuts of whole pages, which a task reads as cut.
+
+    A task asks a month's file for pages 8 to 37, which no sample holds:
+    ``test_a_month_s_file_without_all_its_pages_is_refused_naming_it`` asks for them.
+    """
+    monkeypatch.setattr(tasks, "PAGES", None)
 
 
 def replay_october(replay_fixture: ReplayFixture, *downloads: str) -> list[respx.Route]:
@@ -732,6 +744,21 @@ def test_a_file_the_reader_refuses_is_named_as_downloaded(
         "sr99 is not a page this reader knows"
     )
     assert sent_urls(download) == [XML]
+
+
+def test_a_month_s_file_without_all_its_pages_is_refused_naming_it(
+    replay_fixture: ReplayFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A month is read whole or refused: the body of the fixture, a sample of pages 8, 35 and
+    36, lacks the others, as a file of a form not known that left a page out would."""
+    monkeypatch.setattr(tasks, "PAGES", wasde_xml.PAGES)
+    replay_october(replay_fixture, "wasde1026_xml")
+    with pytest.raises(ValidationError) as caught:
+        tasks.get_data(2026, 10)
+    assert str(caught.value) == (
+        "wasde1026.xml of release 796099 was downloaded and could not be read: wasde.xml: the "
+        "file holds pages 8, 35, 36, where 8 to 37 were asked for: it lacks 9 to 34, 37"
+    )
 
 
 def test_list_tables_answers_the_month_s_titles(replay_fixture: ReplayFixture) -> None:

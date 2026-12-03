@@ -49,13 +49,16 @@ def load_script() -> ModuleType:
 probe = load_script()
 
 
-def test_a_run_sends_at_most_thirty_five_requests() -> None:
+def test_a_run_sends_at_most_thirty_eight_requests() -> None:
     """One page of the list, nine files and at most four for each of the two changes, 2 a
-    file: the count the maintainer gave on 2026-12-03, with at most 140 attempts."""
+    file, and once more each release of November 2019, whose answer is recorded before esmis's
+    download reads it: 38, with at most 140 attempts. The run of 2026-12-03, 35 by the
+    maintainer's count, sent those three files through this package's client."""
     assert len(probe.PROBES) == 9
-    assert probe.LIMIT == 1 + 2 * len(probe.PROBES) + 2 * 2 * probe.FILES_A_CHANGE == 35
-    assert probe.SENT_ONCE == 1 + 2 * len(probe.RECORDED) == 7
-    assert probe.ATTEMPTS == 7 + 28 * 4 == 119
+    requests = 2 * len(probe.PROBES) + len(probe.RECORDED) + 2 * 2 * probe.FILES_A_CHANGE
+    assert probe.LIMIT == 1 + requests == 38
+    assert probe.SENT_ONCE == 1 + len(probe.RECORDED) == 4
+    assert probe.ATTEMPTS == 4 + 34 * 4 == 140
     assert [item.month for item in probe.SPAN_2014] == [
         f"{year}-{month:02d}"
         for year, month in [(2014, 10), (2014, 11), (2014, 12), *((2015, m) for m in range(1, 11))]
@@ -166,6 +169,11 @@ def release_row(release: int, names: list[str], day: date) -> dict[str, object]:
     return {"id": str(release), "files": files, "release_datetime": f"{day}T12:00:00+0000"}
 
 
+def release_url(release: int) -> str:
+    """The URL of ESMIS's answer for one release."""
+    return f"{ESMIS}/api/v1/release/findById/{release}"
+
+
 class Upstream:
     """ESMIS answered from memory, every request it received in order.
 
@@ -224,19 +232,22 @@ def upstream(respx_mock: respx.MockRouter) -> Upstream:
 def test_a_run_finds_the_changes_and_keeps_every_answer(
     upstream: Upstream, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The whole run on an invented list: 35 requests at most, each file on disk with its line
+    """The whole run on an invented list: 38 requests at most, each file on disk with its line
     of the manifest, the list's page and the three releases of November 2019 as fixtures. Where
     a form stands between the two ends, as the run of 2026-12-03 found one, each change is
     named with the months that four files left unread."""
     assert probe.main(["--keep", str(tmp_path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == (
-        "sending at most 35 requests without a key to esmis.nal.usda.gov: 7 once each, the "
-        "others with esmis's retries, 119 attempts at most"
+        "sending at most 38 requests without a key to esmis.nal.usda.gov: 4 once each, the "
+        "others with esmis's retries, 140 attempts at most"
     )
     assert len(upstream.sent) <= probe.LIMIT
     assert upstream.sent[0] == f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=8"
-    assert len(upstream.sent) == len(set(upstream.sent)), "nothing is sent twice"
+    again = sorted(url for url in set(upstream.sent) if upstream.sent.count(url) > 1)
+    assert again == sorted(release_url(item.release) for item in probe.RECORDED), (
+        "nothing is sent twice but a release recorded, which esmis's download reads again"
+    )
     assert lines[-3:] == [
         "the form changes between 2010-11 and 2011-01, unread between them: 2010-12",
         "the form changes between 2011-04 and 2011-07, unread between them: 2011-05, 2011-06",
@@ -267,11 +278,19 @@ def test_a_recorded_answer_goes_through_this_package_s_client_and_a_file_through
     upstream: Upstream, respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """Core's recorder sends through the source's own client and returns the exchange, which
-    esmis's tasks do not; every other request is xippios-usda-esmis's (conventions §2)."""
+    esmis's tasks do not: the list's page and the three releases recorded. Every other request,
+    each file among them, is xippios-usda-esmis's (conventions §2)."""
     assert probe.main(["--keep", str(tmp_path)]) == 0
-    agents = [call.request.headers["user-agent"] for call in respx_mock.calls]
-    own = [agent == _client.config.user_agent for agent in agents]
-    assert own == [True] * probe.SENT_ONCE + [False] * (len(own) - probe.SENT_ONCE)
+    own = [
+        str(call.request.url)
+        for call in respx_mock.calls
+        if call.request.headers["user-agent"] == _client.config.user_agent
+    ]
+    assert own == [
+        f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=8",
+        *(release_url(item.release) for item in probe.RECORDED),
+    ]
+    assert len(own) == probe.SENT_ONCE
 
 
 def test_a_run_never_passes_its_limit(
@@ -284,14 +303,14 @@ def test_a_run_never_passes_its_limit(
     would pass it, and what came before stays on disk."""
     monkeypatch.setattr(probe, "LIMIT", 10)
     assert probe.main(["--keep", str(tmp_path)]) == 1
-    assert len(upstream.sent) == 9, "one page and four files"
-    assert len((tmp_path / "manifest.tsv").read_text(encoding="utf-8").splitlines()) == 4
+    assert len(upstream.sent) == 10, "one page and three files of releases recorded"
+    assert len((tmp_path / "manifest.tsv").read_text(encoding="utf-8").splitlines()) == 3
     assert "stopped: the limit of 10 requests" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
     ("fails", "sent", "kept"),
-    [("findByIdentifier", 1, 0), ("findById/95546", 4, 1), ("95622/ORIG", 11, 5)],
+    [("findByIdentifier", 1, 0), ("findById/95546", 5, 1), ("95622/ORIG", 14, 5)],
     ids=["the list", "a recorded release", "a file of esmis's download"],
 )
 def test_a_run_stops_at_the_first_request_that_fails(

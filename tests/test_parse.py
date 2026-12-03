@@ -17,6 +17,7 @@ written in the test or on a sample changed in it, never on a fixture file.
 import json
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -24,7 +25,7 @@ import pytest
 from xippios.core import ValidationError
 
 from xippios.usda.wasde.models import WasdeFootnote, WasdeRecord
-from xippios.usda.wasde.parse import parse_wasde_xml, read_block_titles
+from xippios.usda.wasde.parse import parse_wasde_xml, read_block_titles, wasde_xml
 from xippios.usda.wasde.parse.wasde_xml import LAYOUT, label, marks
 
 SAMPLES = Path(__file__).parent / "fixtures" / "files" / "wasde_xml"
@@ -741,3 +742,163 @@ def test_a_statistic_of_a_name_not_known_is_refused(tmp_path: Path) -> None:
     path = changed(tmp_path, ' smallest="', ' least="')
     with pytest.raises(ValidationError, match="sr35 table1: unknown attribute 'least' on <region"):
         parse_wasde_xml(path)
+
+
+def edited(tmp_path: Path, edit: Callable[[str], str]) -> Path:
+    """The October 2014 sample as ``edit`` changes it, a variant of a form not known.
+
+    The file written here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "wasde.xml"
+    text = (SAMPLES / f"{THIRD_FORM}.xml").read_text(encoding="utf-8-sig")
+    changed_text = edit(text)
+    assert changed_text != text
+    path.write_text(changed_text, encoding="utf-8")
+    return path
+
+
+def page_of(text: str, page: str) -> str:
+    """A page's element as the file writes it, ``<srNN>`` to ``</srNN>``."""
+    return text[text.index(f"<{page}>") : text.index(f"</{page}>") + len(f"</{page}>")]
+
+
+def on_page(page: str, old: str, new: str) -> Callable[[str], str]:
+    """An edit that replaces the pattern ``old`` with ``new`` throughout one page."""
+
+    def edit(text: str) -> str:
+        found = page_of(text, page)
+        return text.replace(found, re.sub(old, new, found))
+
+    return edit
+
+
+def without(page: str) -> Callable[[str], str]:
+    """An edit that leaves one page out."""
+    return lambda text: text.replace(page_of(text, page), "")
+
+
+def twice(page: str) -> Callable[[str], str]:
+    """An edit that writes one page twice."""
+    return lambda text: text.replace(page_of(text, page), page_of(text, page) * 2)
+
+
+def swapped(first: str, second: str) -> Callable[[str], str]:
+    """An edit that writes two neighbouring pages in the other order."""
+
+    def edit(text: str) -> str:
+        both = page_of(text, first) + page_of(text, second)
+        return text.replace(both, page_of(text, second) + page_of(text, first))
+
+    return edit
+
+
+VARIANTS = {
+    "page 35's average named as a layout text": (
+        on_page("sr35", r' average="', ' Textbox99="'),
+        r"sr35 table1: <region_group> gives the statistics \[.*\], where a row of pages 35 to 37 "
+        r"gives today's seven or the older six: against today's seven it lacks \['average'\]",
+    ),
+    "page 18's values as an element's text": (
+        on_page("sr18", r'<Cell cell_value\d+="([^"]*)" />', r"<Cell>\1</Cell>"),
+        r"sr18: <Cell> holds the text '196\.16', where the file states every value and label "
+        r"in an attribute",
+    ),
+    "one row's average named as a layout text": (
+        lambda text: text.replace(' average="', ' Textbox99="', 1),
+        r"sr35 table1: <region_group> gives the statistics .* it lacks \['average'\]",
+    ),
+    "one row with a statistic of the other form": (
+        lambda text: text.replace(' smallest="', ' max_below="', 1),
+        r"against today's seven it lacks \['smallest'\] and has \['max_below'\]",
+    ),
+    "one value as an element's text": (
+        lambda text: text.replace('<Cell cell_value1="196.16" />', "<Cell>196.16</Cell>", 1),
+        r"sr18: <Cell> holds the text '196\.16'",
+    ),
+    "a text between two pages": (
+        lambda text: text.replace("</sr18><sr35>", "</sr18>196.16<sr35>", 1),
+        r"sr18: the text '196\.16' stands after <sr18>",
+    ),
+    "page 18's values named as a layout text": (
+        on_page("sr18", r' cell_value\d+="', ' Textbox99="'),
+        r"sr18 matrix1: the report item gives no value",
+    ),
+    "a page without a report item": (
+        on_page("sr18", r'(?s)(<Report Name="sr18"[^>]*>).*(</Report>)', r"\1\2"),
+        r"sr18: the page's <Report> holds no report item",
+    ),
+    "an attribute on a page's element": (
+        lambda text: text.replace("<sr18>", '<sr18 cell_value1="7">', 1),
+        r"<sr18> has the attributes \['cell_value1'\], where a page's element has none",
+    ),
+    "a page under another element's name": (
+        lambda text: text.replace("<sr35>", "<sr53>", 1).replace("</sr35>", "</sr53>", 1),
+        r"sr35: <sr53> holds the page_title 'WASDE - 534 - 35', page 35, which stands in <sr35>",
+    ),
+    "a page twice": (
+        twice("sr36"),
+        r"<sr36> follows <sr36>, where a file holds each page once, in order",
+    ),
+    "two pages in the other order": (
+        swapped("sr35", "sr36"),
+        r"<sr35> follows <sr36>, where a file holds each page once, in order",
+    ),
+    "no page": (
+        lambda text: re.sub(r'(?s)(<Report Name="wasde">).*(</Report>)$', r"\1\2", text),
+        r"^wasde\.xml: the file holds no page$",
+    ),
+}
+"""Changes of October 2014's file that 0.3.0 refused with the whole month and this reader
+answered with a part of its pages, each with the refusal that names the page and what differs:
+the first two and a page left out (below) are the review's, built on the whole file in
+https://github.com/xippios/sdk-usda-wasde/pull/83, the others this change's own."""
+
+
+@pytest.mark.parametrize(("edit", "refused"), VARIANTS.values(), ids=VARIANTS.keys())
+def test_a_variant_of_a_form_not_known_is_refused_whole(
+    tmp_path: Path, edit: Callable[[str], str], refused: str
+) -> None:
+    """A file is read whole or refused, never a part of its pages.
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(edited(tmp_path, edit))
+
+
+@pytest.mark.parametrize(
+    ("edit", "pages", "refused"),
+    [
+        (
+            without("sr35"),
+            (18, 35, 36, 37),
+            r"^wasde\.xml: the file holds pages 18, 36, 37, where 18, 35, 36, 37 were asked "
+            r"for: it lacks 35$",
+        ),
+        (
+            lambda text: text,
+            (18, 35, 36),
+            r"the file holds pages 18, 35, 36, 37, where 18, 35, 36 were asked for: it holds 37 "
+            r"besides$",
+        ),
+    ],
+    ids=["a page left out", "a page more"],
+)
+def test_a_file_without_the_pages_asked_for_is_refused_naming_them(
+    tmp_path: Path, edit: Callable[[str], str], pages: tuple[int, ...], refused: str
+) -> None:
+    """The tasks ask for pages 8 to 37, all a month's file holds; a sample is read as cut.
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "wasde.xml"
+    path.write_text(edit((SAMPLES / f"{THIRD_FORM}.xml").read_text(encoding="utf-8-sig")))
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(path, pages=pages)
+
+
+def test_the_pages_asked_for_read_as_the_file_holds_them() -> None:
+    """A whole file holds pages 8 to 37; a sample, read without them, its own."""
+    assert range(8, 38) == wasde_xml.PAGES
+    sample = SAMPLES / "sr08_sr35_sr36.xml"
+    assert parse_wasde_xml(sample, pages=(8, 35, 36)) == parse_wasde_xml(sample)
