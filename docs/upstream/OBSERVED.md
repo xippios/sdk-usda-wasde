@@ -335,8 +335,9 @@ download, with the page, the element and the attribute.
 Each of the 29 files holds pages 8 to 37 in that order, each `<srNN>` without an attribute and
 with the number of its page in its `page_title`; no text stands outside an attribute, every
 report item gives values, a cell that gives one carries nothing else, and every row of pages 35
-to 37 gives all of the seven statistics or all of the six, each once. A file that differs in
-one of these is refused whole too, with the page and what it lacks or holds.
+to 37 gives all of the seven statistics or all of the six, each once. A task, which asks the
+reader for pages 8 to 37, refuses a file that differs in one of these whole too, with the page
+and what it lacks or holds.
 
 The units of `average_difference`, `max_below` and `max_above` are those of the table, as July
 2010's workbook prints them over the columns. The numbers of pages 35 to 37 are those of the same

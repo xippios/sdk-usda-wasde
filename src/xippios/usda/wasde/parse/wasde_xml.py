@@ -40,17 +40,23 @@ Any other attribute of a page's ``<Report>`` or of an element inside it raises
 ``ValidationError`` naming the page, the element and the attribute, as does a dimension
 met twice on one path: a layout change upstream breaks the parser loudly, never
 silently (sdk-core ADR-0020, consequences). So does a file that is not well-formed XML, whose
-root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010's, that holds
-no page, a page twice or out of order, or a text outside an attribute, and a page whose
-``<srNN>`` has an attribute or does not hold exactly one ``<Report>``, whose ``page_title``
-names no report and page number or another page than ``<srNN>`` does, whose ``<Report>``
-holds no report item, or that has a report item that gives no value or a row of pages 35 to
-37 whose statistics are not all of today's seven or all of the older six (``_ROWS``). Asked
-for ``pages``, as the tasks ask for ``PAGES``, a file that does not hold exactly those is
-refused too, naming those it lacks. A file is read whole or refused, never a part of its
-pages. What the parser cannot notice is a value or a label under a name of the layout, which
-reads as one of the layout's own texts and empty cells that every file holds, and a row or a
-row group left out, which leaves its table shorter.
+root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010's, or that has
+a page whose ``<srNN>`` does not hold exactly one ``<Report>`` or whose ``page_title`` names
+no report and page number.
+
+**Read whole.** Asked for ``pages``, as the tasks ask a month's file for ``PAGES``, the parser
+reads the file whole or refuses it, never a part of its pages. It then refuses, beside the
+above, a file that does not hold exactly those pages, naming those it lacks, that holds no
+page, a page twice or out of order, or a text outside an attribute, and a page whose
+``<srNN>`` has an attribute or is another page's than its ``page_title`` names, whose
+``<Report>`` holds no report item, or that has a report item that gives no value or a row of
+pages 35 to 37 whose statistics are not all of today's seven or all of the older six
+(``_ROWS``). Every file read holds all this (``OBSERVED.md``). Without ``pages`` the parser
+reads what the file holds, a sample cut to some pages among them, as 0.3.0 read it, so a file
+that it answered is answered alike (https://github.com/xippios/sdk-core/issues/657). What
+it cannot notice either way is a value or a label under a name of the layout, which reads as
+one of the layout's own texts and empty cells that every file holds, and a row or a row group
+left out, which leaves its table shorter.
 
 **The three older forms** (``OBSERVED.md``, "Older and revised files"). Each difference is
 read where it stands, whatever else the file has:
@@ -345,9 +351,14 @@ class _Item:
 
 @dataclass
 class _Walk:
-    """The walk of one report item: its records so far and the reliability unit carried."""
+    """The walk of one report item: its records so far and the reliability unit carried.
+
+    ``whole`` says that the file is read whole, its pages asked for: then a row whose
+    statistics are not all of one kind of ``_ROWS`` is refused.
+    """
 
     item: _Item
+    whole: bool
     records: list[WasdeRecord] = field(default_factory=list)
     unit: str | None = None
 
@@ -495,7 +506,8 @@ def _walk(
                 "(docs/upstream/OBSERVED.md)",
                 {"report": walk.item.report, "element": element.tag, "attribute": name},
             )
-    _statistics(walk, element, [name for name, _ in values if name is not None])
+    if walk.whole:
+        _statistics(walk, element, [name for name, _ in values if name is not None])
     for statistic_name, text in values:
         if statistic_name is None:
             unit = walk.item.unit
@@ -603,10 +615,15 @@ def _on_first_item(name: str, item: ET.Element) -> dict[str, str]:
 
 
 def _page(
-    holder: ET.Element, block_titles: Mapping[int, Sequence[str]]
+    holder: ET.Element, block_titles: Mapping[int, Sequence[str]], *, whole: bool
 ) -> tuple[int, list[WasdeRecord]]:
-    """The printed number and the records of one page, ``<srNN>``, which holds one ``<Report>``."""
-    if holder.attrib:
+    """The printed number and the records of one page, ``<srNN>``, which holds one ``<Report>``.
+
+    ``whole`` says that the file is read whole, its pages asked for: then the page is refused
+    where its element has an attribute or is another page's, where it holds a text outside an
+    attribute or no report item, or where a report item gives no value.
+    """
+    if whole and holder.attrib:
         _refuse(
             f"<{holder.tag}> has the attributes {sorted(holder.attrib)}, where a page's element "
             "has none",
@@ -624,9 +641,10 @@ def _page(
     name = attributes.get("Name")
     if name is None:
         _refuse(f"<{holder.tag}>'s <Report> lacks ['Name']", {"element": holder.tag})
-    if not items:
+    if whole and not items:
         _refuse(f"{name}: the page's <Report> holds no report item", {"report": name})
-    _texts(name, holder)
+    if whole:
+        _texts(name, holder)
     stated = _on_first_item(name, items[0]) if items and set(attributes) == {"Name"} else {}
     attributes |= {page_key: items[0].attrib[key] for page_key, key in stated.items()}
     missing = [field for field in _PAGE_FIELDS if field not in attributes]
@@ -661,7 +679,7 @@ def _page(
     footnotes = _by_item(footers, len(items), "footer", name)
     unit_rows = any(_UNIT.fullmatch(key) for node in report.iter() for key in node.attrib)
     page = int(numbers.group(2))
-    if holder.tag != f"sr{page:02d}":
+    if whole and holder.tag != f"sr{page:02d}":
         _refuse(
             f"{name}: <{holder.tag}> holds the page_title {attributes['page_title']!r}, page "
             f"{page}, which stands in <sr{page:02d}>",
@@ -686,13 +704,14 @@ def _page(
                 unit=None if unit_rows else subtitles[index],
                 region=region.group(1) if region else None,
                 commodity=commodity,
-            )
+            ),
+            whole,
         )
         read = {key for key in child.attrib if _FOOTER.fullmatch(key)}
         if index == 0:
             read.update(stated.values())
         _walk(child, {}, walk, read=read)
-        if not walk.records:
+        if whole and not walk.records:
             _refuse(
                 f"{name} {child.tag}: the report item gives no value: no cell_value, wb_value or "
                 "statistic of the layout the parser knows (docs/upstream/OBSERVED.md)",
@@ -702,8 +721,12 @@ def _page(
     return page, records
 
 
-def _root(path: Path) -> ET.Element:
-    """The file's root, July 2010's namespace left out; any other root is refused."""
+def _root(path: Path, *, whole: bool) -> ET.Element:
+    """The file's root, July 2010's namespace left out; any other root is refused.
+
+    Where the file is read whole (``whole``), so is a root that holds a text before its first
+    page.
+    """
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as error:
@@ -718,7 +741,7 @@ def _root(path: Path) -> ET.Element:
             f'the root is <{root.tag}> with {sorted(root.attrib)}, not <Report Name="wasde">',
             {"element": root.tag},
         )
-    if root.text is not None and root.text.strip():
+    if whole and root.text is not None and root.text.strip():
         _refuse(
             f"the root holds the text {root.text.strip()!r}, where the file states every value "
             "and label in an attribute",
@@ -749,21 +772,24 @@ def parse_wasde_xml(
             "CORN"], ...}``; ``None`` (the default) reads none, and those pages' records
             take their commodity from ``LAYOUT``.
         pages: The printed pages the file holds, each, e.g. ``PAGES``, pages 8 to 37, all
-            of a month's file, as the tasks ask for them; ``None`` (the default) reads the
-            pages the file holds, as of a sample cut to some.
+            of a month's file, as the tasks ask for them: the file is read whole or refused
+            (this module's docstring, "Read whole"); ``None`` (the default) reads the pages
+            the file holds, as of a sample cut to some, as 0.3.0 read them.
 
     Raises:
         ValidationError: The file is not well-formed XML, its root is not
-            ``<Report Name="wasde">`` nor July 2010's, it holds an attribute, a text, a
-            structure or a count of titles, tables, pages or statistics the parser does not
-            know, or it does not hold the ``pages`` asked for; the message names the page, the
-            element and the attribute, or the pages it lacks.
+            ``<Report Name="wasde">`` nor July 2010's, or it holds an attribute, a structure
+            or a count of titles or tables the parser does not know; asked for ``pages``,
+            also where it holds a text, a structure or a count of pages or statistics that
+            no file read holds, or does not hold the pages asked for. The message names the
+            page, the element and the attribute, or the pages it lacks.
     """
     records: list[WasdeRecord] = []
     read: list[int] = []
-    for holder in _root(Path(path)):
-        page, found = _page(holder, block_titles or {})
-        if read and page <= read[-1]:
+    whole = pages is not None
+    for holder in _root(Path(path), whole=whole):
+        page, found = _page(holder, block_titles or {}, whole=whole)
+        if whole and read and page <= read[-1]:
             _refuse(
                 f"<{holder.tag}> follows <sr{read[-1]:02d}>, where a file holds each page once, "
                 "in order",
@@ -771,9 +797,9 @@ def parse_wasde_xml(
             )
         read.append(page)
         records += found
-    if not read:
-        _refuse("the file holds no page", str(path))
     if pages is not None:
+        if not read:
+            _refuse("the file holds no page", str(path))
         lacks = sorted(set(pages) - set(read))
         more = sorted(set(read) - set(pages))
         if lacks or more:
