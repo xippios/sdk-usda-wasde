@@ -102,6 +102,7 @@ from xippios.usda.wasde._client import SOURCE
 from xippios.usda.wasde.models import (
     Release,
     WasdeCommodity,
+    WasdePdfPage,
     WasdeRecord,
     WasdeRegion,
     WasdeTable,
@@ -895,12 +896,19 @@ async def _narrative(
     https://github.com/xippios/sdk-usda-wasde/issues/62; sdk-core ADR-0020 decision 4). The
     placeholder answers where the release has no PDF, or where its PDF cannot be read, its
     download or its reader refusing it, as 0.3.0 answered it, a note saying why: no call that
-    0.3.0 answered is refused. Each file is downloaded into a temporary directory, which is
-    removed. ``read`` holds the ``meta`` of the answers read before, the release list's or the
-    release's, which date the answer with the file's (conventions §4), and ``notes`` the
-    releases not read, beside which the answer names the files of the format not read.
+    0.3.0 answered is refused. So too, by default, where the report's PDF cannot be read and
+    ESMIS lists another PDF before it, the file 0.3.0 read (``PASSED_OVER``), that file answers
+    with a note, and where it is refused too, its refusal stands, as in 0.3.0. Each file is
+    downloaded into a temporary directory, which is removed. ``read`` holds the ``meta`` of the
+    answers read before, the release list's or the release's, which date the answer with the
+    file's (conventions §4), and ``notes`` the releases not read, beside which the answer names
+    the files of the format not read.
     """
-    chosen, *then = files if files is not None else _narrative_files(release)
+    kept = None
+    if files is None:
+        files = _narrative_files(release)
+        kept = next((file for file in release.files if file.format == "pdf"), None)
+    chosen, *then = files
     placeholder: Callable[[str, XippiosError | None], Result[list[str]]] | None = None
     with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-") as directory:
         if chosen.format == "xls":
@@ -930,18 +938,37 @@ async def _narrative(
             chosen = then[0]
         pdf = Path(directory) / "release.pdf"
         try:
-            downloaded = await esmis.download_release_file_async(
-                int(release.id), name=chosen.name, dest=pdf
-            )
-            pages = _parsed(downloaded, release, lambda: parse_wasde_pdf(pdf))
+            downloaded, pages = await _pdf(release, chosen, pdf)
         except XippiosError as error:
-            if placeholder is None:
-                raise
-            return placeholder("the PDF could not be read", error)
+            if kept is None or kept.name == chosen.name:
+                if placeholder is None:
+                    raise
+                return placeholder("the PDF could not be read", error)
+            try:
+                downloaded, pages = await _pdf(release, kept, pdf)
+            except XippiosError as refusal:
+                if placeholder is None:
+                    raise refusal from None
+                return placeholder("the PDF could not be read", refusal)
+            why = (
+                f"{chosen.name} could not be read, so {kept.name}, which ESMIS lists before it, "
+                f"answers: {error}"
+            )
+            found = [*notes, *_other_files(release, kept), why]
+            meta = _meta(downloaded, release, request, *read, notes=found)
+            return Result(data=[page.text for page in pages], meta=meta)
     meta = _meta(
         downloaded, release, request, *read, notes=[*notes, *_other_files(release, chosen)]
     )
     return Result(data=[page.text for page in pages], meta=meta)
+
+
+async def _pdf(
+    release: Release, file: ReleaseFile, dest: Path
+) -> tuple[Result[Downloaded], list[WasdePdfPage]]:
+    """The release's PDF ``file`` downloaded to ``dest``, and its narrative pages."""
+    downloaded = await esmis.download_release_file_async(int(release.id), name=file.name, dest=dest)
+    return downloaded, _parsed(downloaded, release, lambda: parse_wasde_pdf(dest))
 
 
 def _placeholder(
@@ -975,15 +1002,15 @@ async def get_report_text_async(
     r"""The narrative of a month's WASDE release, WAOB's commodity paragraphs, as text.
 
     Read from the release's XLS, sheet ``WASDE Text``: one string a row with text, as
-    printed, the first the report's number (``"WASDE - 676\r"``), 25 for October 2026. A
-    release without an XLS, or whose XLS holds no such sheet or no text in it while it has
-    a PDF, a placeholder counting as none, is read from its PDF: one string a page before the
-    one headed Interagency Commodity Estimates Committees; no figure comes from a PDF. The
-    release is the month's latest with an XLS or a PDF. Requests: the pages of ESMIS's list
-    from the newest to one past the month, at most 24, back to about 1982, the release, the
-    file, and the PDF after such an XLS: 27 at most, 108 with 4 attempts each.
-    ``release_id`` reads no list: 3 at most, 12. A past month without a WASDE gives the
-    empty list and a note; a later one, or one whose releases hold neither file,
+    printed, the first the report's number (``"WASDE - 676\r"``). A release without an XLS,
+    or whose XLS holds no such sheet or no text in it while it has a PDF, a placeholder
+    counting as none, is read from its PDF: one string a page before the one headed
+    Interagency Commodity Estimates Committees; no figure comes from a PDF. The release is
+    the month's latest with an XLS or a PDF. Requests: the pages of ESMIS's list from the
+    newest to one past the month, at most 24, the release, the file, the PDF after such an
+    XLS, and a revision PDF where the report's is refused: 28 at most, 112 with 4 attempts
+    each. ``release_id`` reads no list: 4 at most, 16. A past month without a WASDE gives
+    the empty list and a note; a later one, or one whose releases hold neither file,
     ``NotFoundError``; one before about 1982 ``InvalidRequestError``.
 
     Args:
@@ -1021,7 +1048,7 @@ async def get_report_text_async(
             f"no WASDE release of {period} has an XLS or PDF file",
             sent=sent,
         )
-        files = _narrative_files(release)
+        files = None
     else:
         release, chosen = _named(releases, name, ("xls", "pdf"), period, sent)
         files = [chosen] if chosen.format == "pdf" else [chosen, *_files(release, "pdf")[:1]]

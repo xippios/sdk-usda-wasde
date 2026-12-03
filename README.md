@@ -29,7 +29,8 @@ lists whose name marks no original, revision or special report, else the first: 
 starts with `ORIG` or `R1`, or that runs on after `wasde-MM-DD-YYYY` before its extension. So in
 August 2013 it reads the revision's XML, `wasde-08-12-2013.xml`, the same bytes as the
 original's `ORIGwasde-08-12-2013.xml`, and in May 2001 the report's PDF, `wasde-05-10-2001.pdf`,
-listed after `wasde-05-10-2001_wheat-revision.pdf`; `release_id` and `name` name another
+listed after `wasde-05-10-2001_wheat-revision.pdf`, though where the report's PDF cannot be
+read, the PDF listed before it answers, with a note; `release_id` and `name` name another
 release or file. A documented
 choice that a caller cannot make yet stands here with its public issue (sdk-core ADR-0060,
 decision 8):
@@ -132,7 +133,8 @@ the month within that time reads only its files. Each call downloads the month's
 keeps nothing. The five tasks of a month take `release_id` and `name`, keyword-only, the words
 of xippios-usda-esmis's `download_release_file`: `release_id`, an id that `list_releases`
 gives, reads that release by its id and walks no list, 3 requests at most where the walk may
-take 27, and an id of another month or of another publication is refused with both dates;
+take 27 (`get_report_text` 4 and 28, where a refused report PDF gives way to the PDF listed
+before it), and an id of another month or of another publication is refused with both dates;
 `name` reads the file of that name, `get_data(2013, 8, name="ORIGwasde-08-12-2013.xml")` the
 original of August 2013, and a name the release lacks is refused with its files. Where the walk
 finds several releases in the month with a file of the kind read, as on 2019-11-08, or the
