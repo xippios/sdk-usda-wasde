@@ -549,6 +549,71 @@ the WASDE Report`, and no narrative, and the first cell of `Page 8` holds no mon
 Observed: 2026-11-27, in release 95659's workbook, wasde-07-09-2010.xls (Older and revised files,
 above), read with xlrd; recording `tests/fixtures/release_find_by_id/95659.json`.
 
+### Units of the U.S. pages
+
+The sheets `Page 11` to `Page 17` and `Page 31` to `Page 34`, the pages whose XML states no
+unit for a row (Units on elements, above), print each unit once, as text in a row that holds
+no value, in the columns that hold values, over the rows it governs, up to the next such
+row on the page:
+
+- one unit in one cell over a block: `Million Acres` over `Area Planted`, `Metric Tons` over
+  the feed grains' yield and `Bushels` over corn's on `Page 12`, one `Million Bushels` over
+  all of `Page 13`;
+- one unit in two cells of one row, the second starting with a space or the first ending
+  with a space or a comma or being a size alone: `Million` and ` Hundredweight` on
+  `Page 14`, `Thousand Short` and ` Tons` on `Page 15`, `1,000 Short Tons, ` and
+  `Raw Value` on `Page 16`, `Million 480 ` and ` Pound Bales` on `Page 17`, `Million` and
+  ` Pounds /4` on `Page 32`, `Dollars Per` and ` Pound` on `Page 34`, and over the class
+  table of `Page 11` `Million` and `Bushels`;
+- several units in one row, each over its own columns: on `Page 31` `Million` and
+  ` Pounds` over broilers and turkeys, the row's one unit across columns, which beef, pork
+  and the totals take too, since no unit stands over their columns, `Mil doz` over eggs and
+  `Bil lbs` over milk, and in its price table `Dol./cwt`, `Cents/lb.` and `Cents/doz.`, each
+  over its own columns;
+- no unit for a row whose label prints its own: in parentheses, `($/bu)`, `($/cwt)`,
+  `(c/lb)`, `($/s.t.)`, `(mil. acres)`, `(bushels/acre)`, `(pounds/acre)`, `(mil.)`, `(%)`
+  and `(number)`; a price without them, `Avg. Farm Price` on `Page 17`; `Stocks to Use
+  Ratio` on `Page 16`; `Per Capita` on `Page 32` and `Page 33`; and from October 2015 on
+  `California` and `Other States`, indented below the medium- and short-grain price of
+  `Page 14`.
+  `Milled (rough equiv.)` on `Page 14` names its basis in parentheses, no unit, and stands
+  under its block's `Million Hundredweight`. The prices of `Page 34` stand under the units
+  printed over them, `Dollars Per Pound` and `Dollars Per Cwt`, below headings that no
+  record holds (`Product Prices 1/`, `Milk Prices 2/`; November 2026, cell by cell, below).
+
+The value cells of each of these sheets, read row by row, are the values of the XML's page
+in its order, one each, in every workbook below: numbers equal to `value_number`, and the
+marks, ranges and `NA` as text equal to `value`, once the years that head a row or a column
+and the numbers of a row whose first text reads `Filler` are left out (`Page 15` of 2010 and
+2012 prints 1 to 4 beside `Filler` in column 2), and the values that the XML holds empty, as
+the projections of `CCC Inventory`, `Free Stocks` and `Outstanding Loans` in 2010 and 2012,
+have no cell.
+
+July 2010 prints wrong units for corn in both files: its `Page 12` prints `Metric Tons` and
+`Million Metric Tons`, the feed grains' units, over corn's yield of 153.9 to 164.7 and its
+million bushels, which later workbooks print as `Bushels` and `Million Bushels`, and the
+XML's corn matrix carries the same two texts. They stay as printed. July 2010 also prints
+Mexico's sugar on `Page 16` in `1,000 Metric Tons, Raw Value`, where August 2012 and later
+print `1,000 Metric Tons, Actual Weight`.
+
+| Month | Release | Workbook | Bytes | sha256 |
+| --- | --- | --- | --- | --- |
+| 2010-07 | 95659 | wasde-07-09-2010.xls | 304128 | baddad70943d2e72f3ad2c0178de13bccea903685b57ad0e6ed756581b538fd5 |
+| 2012-08 | 95633 | wasde-08-10-2012.xls | 339968 | c14c80c96092c2bdb5a02d6a997ac1a0a2affd95420a463160e7f891f12efa84 |
+| 2015-10 | 95595 | wasde-10-09-2015.xls | 272384 | f4a4999d2dc7ba68dba7332830ca93d1494f7ef8c7b5ca3f423452ae423c9531 |
+| 2017-11 | 95570 | wasde-11-09-2017.xls | 318464 | f1b17ac34039c2e61576b0bf513e0e8a9462aa1e58720455756a2e8679be8190 |
+| 2018-12 | 95556 | latest.xls | 274432 | b9b22027929bc60da285711a9223474069a709b9d229eec6b39338c1f6e56627 |
+| 2021-02 | 95529 | latest.xls | 325632 | 586fcc9dfd24de980053220fd567dd869b37524ea6405ecf9b54972f2d79dd18 |
+| 2022-09 | 95510 | wasde0922.xls | 355328 | d6cfa9f36f842fb3843a3e3958429550f8075ae16b962c64b5171be9391454e4 |
+| 2026-11 | 796142 | wasde1126.xls | 357376 | 109ecac843e4cb1bdc9da5f53560cfa1739b80c51f09e016be2e487f1412557e |
+
+Observed: 2026-12-03, in the workbooks above, read from disk with xlrd beside the XML files
+of the same releases (Older and revised files, above), which sent no request; samples
+`tests/fixtures/files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls`, its
+sheets `Page 12` to `Page 15`, `tests/fixtures/files/wasde_xml/sr12_sr37.xml`,
+`tests/fixtures/files/wasde_xml/sr13_sr34.xml`, `tests/fixtures/files/wasde_xml/sr14.xml`
+and `tests/fixtures/files/wasde_xml/sr15.xml`.
+
 ## TXT
 
 ### Pages as printed
@@ -678,9 +743,10 @@ them:
 | Page 37 | 40, 0 and 3; 45, 3; 47, 3 | `ANIMAL PROD. `, `Million Pounds`; `Million Dozen`; `Billion Pounds` | the heading and the units of beef to turkeys, of eggs and of milk: the XML's tables 2 to 4 state none, so `unit` is `None` there |
 
 The units of pages 11 to 17 and 31 to 34 stand in both files; the sheet alone prints each once,
-in its place (Page sheets, above). Page 32's note `4/` belongs to its unit, ` Pounds /4`, and
-page 34's `2/` to the heading `Milk Prices 2/`, which the XML holds as layout text (Layout text
-and the commodity headings, above), so no record calls them either.
+in its place (Page sheets, above). Page 32's note `4/` belongs to its unit, ` Pounds /4`, which
+the XML's value paths do not carry (Units of the U.S. pages, above), and page 34's `2/` to the
+heading `Milk Prices 2/`, which the XML holds as layout text (Layout text and the commodity
+headings, above).
 
 Observed: 2026-12-03, in the two files above, read from disk with `scripts/compare_month.py`,
 which sent no request, the formats with xlrd. The files are not committed; the samples

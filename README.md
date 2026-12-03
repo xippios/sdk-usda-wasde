@@ -20,7 +20,9 @@ file holds. A value or a label under a name of the layout's own texts, or a row 
 noticed. On pages 12 to 15, whose XML names no table's commodity,
 the record reads the block titles of the same release's XLS, and where the XLS does not give
 one for each table a fixed table of the report's layout, which the package writes by hand
-(sdk-core ADR-0060, decision 7, amendment 2026-11-29). The narrative is read from the XLS's
+(sdk-core ADR-0060, decision 7, amendment 2026-11-29). On the U.S. pages, whose XML states no
+unit for a row, the record reads the unit that the same XLS prints over its value
+(https://github.com/xippios/sdk-usda-wasde/issues/17). The narrative is read from the XLS's
 sheet `WASDE Text`, and from the PDF's narrative pages, text only, where the release has no
 XLS, or its XLS has no such sheet, no text in it or only its placeholder, as July 2010's has;
 where such a PDF cannot be read, the placeholder answers, with a note. A task reads the month's
@@ -38,9 +40,6 @@ decision 8):
 - The TXT tables of the releases before July 2010, the first month whose WASDE has an XML
   file: `get_data` and the four lists refuse an earlier month before anything is sent
   (https://github.com/xippios/sdk-usda-wasde/issues/31).
-- The XLS's page sheets, which print the unit of each row of the U.S. pages, where the XML
-  states none, so `unit` stays `None` there
-  (https://github.com/xippios/sdk-usda-wasde/issues/17).
 - WAOB's archive of report data on www.usda.gov, monthly CSV files and two ZIP files of the
   months from April 2010 to December 2020
   (https://github.com/xippios/sdk-usda-wasde/issues/30).
@@ -87,6 +86,7 @@ corn.meta.endpoint, corn.meta.vintage  # "wasde1026.xml", "796099": the ESMIS re
 row = corn.data[0]
 row.table_label, row.commodity_source  # "U.S. Feed Grain and Corn Supply and Use", "xls"
 row.attribute_label, row.market_year_label, row.value  # "Area Planted", "2024/25", "90.9"
+row.unit, row.unit_source  # "Million Acres", "xls": the XLS prints it over the row
 [note.text for note in row.footnotes]  # the table's note and its 1/, as printed
 
 list_commodities(2026, 10, search="rice")  # the month's own commodities: "TOTAL RICE", "Rice"
@@ -112,8 +112,14 @@ ADR-0060, decision 7, amendment 2026-11-29), and `commodity_source` says which: 
 `layout`. `unit` is what the file
 states: the subtitle of the world and summary pages (8 to 10, 18 to 30), the label of a
 reliability table for its average, smallest and largest, and in the oldest files for its
-average difference and its largest below and above; on the U.S. pages it is `None`,
-since the XML does not say which of its repeated unit rows the page shows. A subtitle that
+average difference and its largest below and above. On the U.S. pages (11 to 17, 31 to
+34) the XML does not say which of its repeated unit rows the page shows, so the record
+reads the unit that the same release's XLS prints over its value, `Million Acres` over
+page 12's `Area Planted`, and `unit_source` says `xls`; a row whose label prints a unit of
+its own, a price, a ratio or a per-capita figure (`Avg. Farm Price ($/bu)`), has none, and so
+has every value of a U.S. page where the XLS cannot be read or does not print the page's
+values as its XML does, with a note that says so
+(https://github.com/xippios/sdk-usda-wasde/issues/17). A subtitle that
 is no unit stands as the last of the record's footnotes, a note without a mark, followed by
 the note of each mark it carries: page 14's `(Rough Equivalent of Rough and Milled Rice)`,
 the basis of its rice figures, and on pages 35 to 37 from July 2010 to April 2011 the years
@@ -182,7 +188,7 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
 | ESMIS `esmis_api_release_findByIdentifier` for `wasde`, through xippios-usda-esmis's `list_releases`, pages walked newest first | `list_releases(*, since=None, until=None)` | `usda_wasde_list_releases` | alpha |
-| the month's XML, downloaded through xippios-usda-esmis's `download_release_file`, parsed by `parse_wasde_xml`, and for pages 12 to 15 the block titles of its XLS | `get_data(year, month, *, commodity=None, region=None, table=None, attribute=None, release_id=None, name=None)` | `usda_wasde_get_data` | alpha |
+| the month's XML, downloaded through xippios-usda-esmis's `download_release_file`, parsed by `parse_wasde_xml`, and its XLS for the block titles of pages 12 to 15 and the units of the U.S. pages | `get_data(year, month, *, commodity=None, region=None, table=None, attribute=None, release_id=None, name=None)` | `usda_wasde_get_data` | alpha |
 | the month's XML, its tables' titles | `list_tables(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_tables` | alpha |
 | the month's XML and XLS, its records' commodities | `list_commodities(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_commodities` | alpha |
 | the month's XML, its records' regions | `list_regions(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_regions` | alpha |

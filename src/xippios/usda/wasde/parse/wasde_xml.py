@@ -117,11 +117,15 @@ the record's region, ``region_source`` ``"title"``. Where it states no commodity
 ``smallest`` and ``largest``, and the oldest forms' ``average_difference``, ``max_below``
 and ``max_above``, take the nearest ``commodity_label`` of their table at or before them; on a
 page whose XML holds no unit attribute a table value takes its table's
-``sub_report_subtitle`` as printed (pages 8 to 10 and 18 to 30); a page whose XML holds
-unit attributes, the U.S. pages, leaves it ``None``, since the XML repeats every unit row
-in every row group of a matrix and keeps no trace of which the page prints before which
-rows (``OBSERVED.md``). A subtitle that a value does not take as its unit stands among its
-footnotes (below).
+``sub_report_subtitle`` as printed (pages 8 to 10 and 18 to 30). A page whose XML holds
+unit attributes, the U.S. pages, states none for a row, since the XML repeats every unit
+row in every row group of a matrix and keeps no trace of which the page prints before which
+rows (``OBSERVED.md``): there a table value takes the unit that the same release's XLS
+prints over it (``units``, read by ``parse.wasde_xls.read_units``), ``unit_source``
+``"xls"``, where that page's sheet gives one unit or ``None`` for each of the page's values,
+in their order, and else it stays ``None``. A unit keeps its mark, page 32's ``"Million
+Pounds /4"``, which gives the record a footnote ``on`` ``"unit"``. A subtitle that a value
+does not take as its unit stands among its footnotes (below).
 
 **Values.** ``value`` is the attribute's text as printed; ``value_number`` its number
 (core's ``parse_decimal``), its thousands separators and its marks left out, ``None``
@@ -152,7 +156,7 @@ The footnotes before the subtitle's are those that 0.3.0 gave, in its order.
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Collection, Container, Iterable, Mapping, Sequence
+from collections.abc import Collection, Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
@@ -167,6 +171,7 @@ from xippios.usda.wasde.models import (
     CommoditySource,
     FootnoteOn,
     RegionSource,
+    UnitSource,
     WasdeFootnote,
     WasdeRecord,
 )
@@ -366,13 +371,15 @@ class _Walk:
     """The walk of one report item: its records so far and the reliability unit carried.
 
     ``whole`` says that the file is read whole, its pages asked for: then a row whose
-    statistics are not all of one kind of ``_ROWS`` is refused.
+    statistics are not all of one kind of ``_ROWS`` is refused. ``units`` gives the unit that
+    the XLS prints over each value of the page, in the file's order, shared by its items.
     """
 
     item: _Item
     whole: bool
     records: list[WasdeRecord] = field(default_factory=list)
     unit: str | None = None
+    units: Iterator[str | None] | None = None
 
 
 def _numbered(attributes: dict[str, str], pattern: re.Pattern[str]) -> list[str]:
@@ -441,9 +448,13 @@ def _footnotes(
 
 
 def _record(
-    item: _Item, labels: Mapping[str, str], statistic: str | None, unit: str | None, value: str
+    item: _Item,
+    labels: Mapping[str, str],
+    statistic: str | None,
+    unit: tuple[str | None, UnitSource | None],
+    value: str,
 ) -> WasdeRecord:
-    """One value's record from its item and the labels of its path.
+    """One value's record from its item, the labels of its path and its unit with its source.
 
     A table value whose item carries a unit takes the table's subtitle as that unit; any other
     value, a statistic or a value of a page with unit rows, carries the subtitle as a note.
@@ -465,7 +476,7 @@ def _record(
         "forecast_month": labels.get("forecast_month"),
         "attribute": labels.get("attribute"),
         "attribute_group": labels.get("attribute_group"),
-        "unit": unit,
+        "unit": unit[0],
         "value": value,
     }
     return WasdeRecord(
@@ -488,8 +499,9 @@ def _record(
         attribute_group=labels.get("attribute_group"),
         attribute_group_label=label(labels.get("attribute_group")),
         statistic=statistic,
-        unit=unit,
-        unit_label=label(unit),
+        unit=unit[0],
+        unit_label=label(unit[0]),
+        unit_source=unit[1],
         value=value,
         value_number=_number(value),
         footnotes=_footnotes(
@@ -538,11 +550,15 @@ def _walk(
     if walk.whole:
         _statistics(walk, element, [name for name, _ in values if name is not None])
     for statistic_name, text in values:
-        if statistic_name is None:
+        printed = next(walk.units, None) if walk.units is not None else None
+        source: UnitSource | None = None
+        if statistic_name is not None:
+            unit = walk.unit if statistic_name in _LABELLED_STATISTICS else None
+        elif walk.item.unit is not None or printed is None:
             unit = walk.item.unit
         else:
-            unit = walk.unit if statistic_name in _LABELLED_STATISTICS else None
-        walk.records.append(_record(walk.item, labels, statistic_name, unit, text))
+            unit, source = printed, "xls"
+        walk.records.append(_record(walk.item, labels, statistic_name, (unit, source), text))
     for child in element:
         _walk(child, labels, walk)
 
@@ -644,13 +660,18 @@ def _on_first_item(name: str, item: ET.Element) -> dict[str, str]:
 
 
 def _page(
-    holder: ET.Element, block_titles: Mapping[int, Sequence[str]], *, whole: bool
+    holder: ET.Element,
+    block_titles: Mapping[int, Sequence[str]],
+    units: Mapping[int, Sequence[str | None]],
+    *,
+    whole: bool,
 ) -> tuple[int, list[WasdeRecord]]:
     """The printed number and the records of one page, ``<srNN>``, which holds one ``<Report>``.
 
     ``whole`` says that the file is read whole, its pages asked for: then the page is refused
     where its element has an attribute or is another page's, where it holds a text outside an
-    attribute or no report item, or where a report item gives no value.
+    attribute or no report item, or where a report item gives no value. ``units`` gives the
+    page's units where it gives one for each of its values, and else none is read.
     """
     if whole and holder.attrib:
         _refuse(
@@ -714,40 +735,52 @@ def _page(
             f"{page}, which stands in <sr{page:02d}>",
             {"report": name, "element": holder.tag, "page_title": attributes["page_title"]},
         )
-    records: list[WasdeRecord] = []
-    for index, child in enumerate(items):
-        table = tables[index]
-        assert table is not None  # titles is not empty
-        same = [position for position, text in enumerate(tables) if text == table]
-        commodity = _commodities(name, page, table, len(same), block_titles)[same.index(index)]
-        region = _TITLE_REGION.match(table)
-        walk = _Walk(
-            _Item(
-                report=name,
-                element=child.tag,
-                page_title=attributes["page_title"],
-                page_title_number=int(numbers.group(1)),
-                report_month=attributes["Report_Month"],
-                table=table,
-                footer=footnotes[index],
-                unit=None if unit_rows else subtitles[index],
-                subtitle=subtitles[index],
-                region=region.group(1) if region else None,
-                commodity=commodity,
-            ),
-            whole,
-        )
-        read = {key for key in child.attrib if _FOOTER.fullmatch(key)}
-        if index == 0:
-            read.update(stated.values())
-        _walk(child, {}, walk, read=read)
-        if whole and not walk.records:
-            _refuse(
-                f"{name} {child.tag}: the report item gives no value: no cell_value, wb_value or "
-                "statistic of the layout the parser knows (docs/upstream/OBSERVED.md)",
-                {"report": name, "element": child.tag},
+
+    def read(given: Sequence[str | None] | None) -> list[WasdeRecord]:
+        """The page's records, each taking the next of ``given`` as its unit where it has none."""
+        shared = iter(given) if given is not None else None
+        records: list[WasdeRecord] = []
+        for index, child in enumerate(items):
+            table = tables[index]
+            assert table is not None  # titles is not empty
+            same = [position for position, text in enumerate(tables) if text == table]
+            commodity = _commodities(name, page, table, len(same), block_titles)[same.index(index)]
+            region = _TITLE_REGION.match(table)
+            walk = _Walk(
+                _Item(
+                    report=name,
+                    element=child.tag,
+                    page_title=attributes["page_title"],
+                    page_title_number=int(numbers.group(1)),
+                    report_month=attributes["Report_Month"],
+                    table=table,
+                    footer=footnotes[index],
+                    unit=None if unit_rows else subtitles[index],
+                    subtitle=subtitles[index],
+                    region=region.group(1) if region else None,
+                    commodity=commodity,
+                ),
+                whole,
+                units=shared,
             )
-        records += walk.records
+            known = {key for key in child.attrib if _FOOTER.fullmatch(key)}
+            if index == 0:
+                known.update(stated.values())
+            _walk(child, {}, walk, read=known)
+            if whole and not walk.records:
+                _refuse(
+                    f"{name} {child.tag}: the report item gives no value: no cell_value, "
+                    "wb_value or statistic of the layout the parser knows "
+                    "(docs/upstream/OBSERVED.md)",
+                    {"report": name, "element": child.tag},
+                )
+            records += walk.records
+        return records
+
+    given = units.get(page)
+    records = read(given)
+    if given is not None and len(given) != len(records):
+        records = read(None)
     return page, records
 
 
@@ -784,6 +817,7 @@ def parse_wasde_xml(
     path: str | PathLike[str],
     *,
     block_titles: Mapping[int, Sequence[str]] | None = None,
+    units: Mapping[int, Sequence[str | None]] | None = None,
     pages: Collection[int] | None = None,
 ) -> list[WasdeRecord]:
     """Every value of a WASDE release's XML file, one record each, in the file's order.
@@ -801,6 +835,12 @@ def parse_wasde_xml(
             ``parse.wasde_xls.read_block_titles`` reads them, e.g. ``{12: ["FEED GRAINS",
             "CORN"], ...}``; ``None`` (the default) reads none, and those pages' records
             take their commodity from ``LAYOUT``.
+        units: The unit the same release's XLS prints over each value of a U.S. page, by
+            printed page, each page's in the order of its values, as
+            ``parse.wasde_xls.read_units`` reads them, e.g. ``{12: ["Million Acres", ...]}``;
+            a value takes its page's where the XML states it none, ``unit_source`` ``"xls"``,
+            and a page with another count of units than values takes none. ``None`` (the
+            default) reads none, and the U.S. pages' values have no unit.
         pages: The printed pages the file holds, each, e.g. ``PAGES``, pages 8 to 37, all
             of a month's file, as the tasks ask for them: the file is read whole or refused
             (this module's docstring, "Read whole"); ``None`` (the default) reads the pages
@@ -818,7 +858,7 @@ def parse_wasde_xml(
     read: list[int] = []
     whole = pages is not None
     for holder in _root(Path(path), whole=whole):
-        page, found = _page(holder, block_titles or {}, whole=whole)
+        page, found = _page(holder, block_titles or {}, units or {}, whole=whole)
         if whole and read and page <= read[-1]:
             _refuse(
                 f"<{holder.tag}> follows <sr{read[-1]:02d}>, where a file holds each page once, "

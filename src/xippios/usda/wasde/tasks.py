@@ -44,6 +44,10 @@ What every task follows:
   name those tables' commodities (``parse.wasde_xls.read_block_titles``); where the XLS does
   not give them, the fixed table of the report's layout names them
   (``parse.wasde_xml.LAYOUT``; sdk-core ADR-0060, decision 7, amendment 2026-11-29).
+  ``get_data`` reads it too wherever those filters keep a record of the U.S. pages, 11 to 17
+  and 31 to 34, for the unit it prints over each value, which their XML states for no row
+  (``parse.wasde_xls.read_units``; sdk-core ADR-0060, decision 7): where it gives none, a
+  note names the pages whose units stay empty, and why.
   ``list_tables``, ``list_regions`` and ``list_attributes`` never read the XLS.
 - ``get_report_text`` reads the release's XLS, sheet ``WASDE Text``, or its PDF's narrative
   pages, text only, where the release has no XLS, or its XLS has no such sheet, no text in
@@ -65,7 +69,8 @@ What every task follows:
   ADR-0060, decision 8), ``meta.published_at`` the release time as ESMIS prints it with
   its ``+0000`` dropped, flagged ``published_at_naive`` (sdk-core ADR-0041), and
   ``meta.request`` the arguments given, none left ``None``, with the release id and the
-  file's URL, and ``xls_url`` where a record reads its commodity from the XLS. The file's
+  file's URL, and ``xls_url`` where a record reads its commodity or its unit from the XLS.
+  The file's
   name in ``meta.endpoint`` says which of a release's files of the format answered.
 - A month in the past in which ESMIS lists no WASDE answers the empty list with a note, and
   a month after the latest release raises ``NotFoundError`` naming it, the first row of
@@ -77,6 +82,7 @@ What every task follows:
 """
 
 import calendar
+import contextlib
 import re
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -116,6 +122,8 @@ from xippios.usda.wasde.parse.wasde_xls import (
     TEXT_SHEET,
     parse_wasde_xls,
     read_block_titles,
+    read_units,
+    unit_pages,
 )
 from xippios.usda.wasde.parse.wasde_xml import PAGES, parse_wasde_xml
 
@@ -138,9 +146,9 @@ BULK_TASKS: frozenset[str] = frozenset()
 # (ADR-0038, decision 4), by the maintainer's decision on the review of the cap: measured on
 # the files of 2010 to 2026 that docs/upstream/OBSERVED.md records as read whole, the largest
 # and the longest of their 34 tables is World Cotton Supply and Use, pages 26 and 27 under one
-# title, 588 records of at most 526,714 bytes, September 2022's, so 640 rows, room for one
+# title, 588 records of at most 537,886 bytes, September 2022's, so 640 rows, room for one
 # more region of 28 records, and 655,360 bytes, ten times the default and more than a fifth
-# above that, hold it; the nine samples' largest, page 35's, is 333,403 bytes
+# above that, hold it; the nine samples' largest, page 35's, is 338,191 bytes
 # (tests/test_tasks.py). An answer may pass 500,000 bytes. It is unpaged: a continuation
 # would run the task again and download the month's file again (sdk-core ADR-0061,
 # decision 9). Its note names the filters and the tools that list them (ADR-0038, decisions
@@ -450,8 +458,9 @@ def _meta(
     """The meta of a task that reads a release's file, dated by its oldest read (§4).
 
     ``request`` is what the caller gave, with the release id, the file's URL and, where a
-    record read its commodity from the XLS, ``xls_url``, built whole by ``ResultMeta``, so
-    that its drop of a top-level ``None`` and its redaction reach every key (conventions §4).
+    record read its commodity or its unit from the XLS, ``xls_url``, built whole by
+    ``ResultMeta``, so that its drop of a top-level ``None`` and its redaction reach every key
+    (conventions §4).
     ``notes`` name the releases and the files not read.
     """
     return ResultMeta(
@@ -471,27 +480,54 @@ def _meta(
     )
 
 
+def _never(records: Sequence[WasdeRecord]) -> bool:
+    """A task that reads no commodity needs no XLS."""
+    return False
+
+
+def _no_page(records: Sequence[WasdeRecord]) -> list[int]:
+    """A task that reads no unit needs no page of the XLS."""
+    return []
+
+
+def _pages(pages: Sequence[int]) -> str:
+    """``page 11``, ``pages 11 and 12``, ``pages 11, 12 and 13``."""
+    if len(pages) == 1:
+        return f"page {pages[0]}"
+    return f"pages {', '.join(str(page) for page in pages[:-1])} and {pages[-1]}"
+
+
+def _units_left(pages: Sequence[int], why: str) -> str:
+    """The note of the U.S. pages whose units stay empty, and why."""
+    return f"The units of {_pages(pages)} are left empty: their XML states none, and {why}."
+
+
 async def _read(
     year: int,
     month: int,
     request: dict[str, object],
-    needs_xls: Callable[[list[WasdeRecord]], bool],
     release_id: int | None = None,
     name: str | None = None,
+    *,
+    needs_titles: Callable[[list[WasdeRecord]], bool] = _never,
+    needs_units: Callable[[list[WasdeRecord]], list[int]] = _no_page,
 ) -> Result[list[WasdeRecord]]:
-    """The records of the month's XML, the XLS's block titles read where ``needs_xls`` asks.
+    """The records of the month's XML, read with what its XLS gives where the records need it.
 
     The release is the month's latest that carries an XML file, or the one ``release_id``
     names, and the file the first of ``_files``, or the one ``name`` names
     (``_candidates``, ``_named``). Its XML is downloaded into a temporary directory and parsed,
     refused unless it holds pages 8 to 37 (``PAGES``), its records of pages 12 to 15 taking
-    their commodity from the fixed table of the layout; where ``needs_xls`` asks it of those
-    records and the release has an XLS, the first of ``_files`` is downloaded and the XML
-    read again with its block titles.
-    An XLS that cannot be read, its download refused, its workbook one xlrd cannot read or
-    its sheets giving no page as many titles as tables, leaves the layout's. The answer names
-    ``xls_url`` where a record reads its commodity from the XLS, and else none, and its notes
-    the releases and the files not read. The directory is removed.
+    their commodity from the fixed table of the layout and those of the U.S. pages no unit.
+    Where ``needs_titles`` asks the block titles of those records, or ``needs_units`` names
+    U.S. pages whose units it needs, and the release has an XLS, the first of ``_files`` is
+    downloaded and the XML read again with its block titles and its units.
+    An XLS that cannot be read, its download refused or its workbook one xlrd cannot read,
+    leaves the layout's commodity and no unit, and so do sheets that give no page as many
+    titles as tables or do not print a page's values as its XML does, for that page. A
+    note names the pages of ``needs_units`` whose units stay empty, and why. The answer
+    names ``xls_url`` where a record reads its commodity or its unit from the XLS, and else
+    none, and its notes the releases and the files not read. The directory is removed.
     """
     bounds = _with_tables(year, month)
     period = f"{year}-{month:02d}"
@@ -519,25 +555,35 @@ async def _read(
         )
         records = _parsed(downloaded, release, lambda: parse_wasde_xml(xml, pages=PAGES))
         workbooks = _files(release, "xls")
-        if needs_xls(records) and workbooks:
+        titled, wanted = needs_titles(records), needs_units(records)
+        unread = "the release lists no XLS, whose sheets print them"
+        if workbooks and (titled or wanted):
             xls = Path(directory) / "release.xls"
-            try:
+            titles: dict[int, list[str]] = {}
+            units: dict[int, list[str | None]] = {}
+            unread = "the release's XLS could not be read"
+            with contextlib.suppress(XippiosError):
                 workbook = await esmis.download_release_file_async(
                     int(release.id), name=workbooks[0].name, dest=xls
                 )
-                titles = read_block_titles(xls)
-            except XippiosError:
-                titles = {}
-            if titles:
+                if titled:
+                    titles = read_block_titles(xls)
+                if wanted:
+                    units = read_units(xls, records)
+                    unread = f"{workbooks[0].name} does not print their values as their XML does"
+            wanted = [page for page in wanted if page not in units]
+            if titles or units:
                 records = _parsed(
                     downloaded,
                     release,
-                    lambda: parse_wasde_xml(xml, block_titles=titles, pages=PAGES),
+                    lambda: parse_wasde_xml(xml, block_titles=titles, units=units, pages=PAGES),
                 )
-                if any(record.commodity_source == "xls" for record in records):
+                if any(r.commodity_source == "xls" or r.unit_source == "xls" for r in records):
                     xls_url = str(workbook.meta.request["url"])
                     read.append(workbook.meta)
                     notes.extend(_other_files(release, workbooks[0], by_name=False))
+        if wanted:
+            notes.append(_units_left(wanted, unread))
     meta = _meta(downloaded, release, request, *read, xls_url=xls_url, notes=notes)
     return Result(data=records, meta=meta)
 
@@ -587,14 +633,14 @@ async def get_data_async(
     Read from the release's XML, pages 8 to 37: 6543 values for October 2026. A record
     holds the page's title with the report's number, the month, table, commodity, region,
     market year, forecast month, row label, class, statistic, unit, the value as printed
-    with its number, its footnotes, each label beside its ``_label``. On pages 12 to 15
-    the commodity is the block title of the release's XLS, else the report's layout
-    (``commodity_source``). After the fetch, the filters keep the records whose
-    ``_label`` equals them. Requests: the pages of ESMIS's list from the newest to one past
-    the month, at most 24, the release, the XML, and the XLS for pages 12 to 15: 27 at most,
-    108 with 4 attempts each. ``release_id`` reads no list: 3 at most, 12. A month before
-    July 2010 raises ``InvalidRequestError`` before anything is sent; a past month without a
-    WASDE gives the empty list and a note, a later one ``NotFoundError``.
+    with its number, its footnotes, each label beside its ``_label``. The XLS names the
+    commodities of pages 12 to 15, else the report's layout (``commodity_source``), and the
+    U.S. pages' units (``unit_source``). After the fetch, the filters keep the records
+    whose ``_label`` equals them. Requests: the pages of ESMIS's list from the newest to one
+    past the month, at most 24, the release, the XML, and the XLS: 27 at most, 108 with 4
+    attempts each. ``release_id`` reads no list: 3 at most, 12. A month before July 2010
+    raises ``InvalidRequestError`` before anything is sent; a past month without a WASDE
+    gives the empty list and a note, a later one ``NotFoundError``.
 
     Args:
         year: The report's year, e.g. ``2026``.
@@ -637,9 +683,14 @@ async def get_data_async(
         year,
         month,
         request,
-        lambda records: _on_layout([r for r in records if _kept(r, table, region, attribute)]),
         release_id,
         name,
+        needs_titles=lambda records: _on_layout(
+            [r for r in records if _kept(r, table, region, attribute)]
+        ),
+        needs_units=lambda records: unit_pages(
+            r for r in records if _kept(r, table, region, attribute)
+        ),
     )
     kept = [
         record
@@ -691,7 +742,7 @@ async def list_tables_async(
             its files.
     """
     request = _list_request(year, month, search, release_id, name)
-    result = await _read(year, month, request, _never, release_id, name)
+    result = await _read(year, month, request, release_id, name)
     rows: dict[str, WasdeTable] = {}
     for record in result.data:
         rows.setdefault(
@@ -699,11 +750,6 @@ async def list_tables_async(
         )
     kept = [row for row in rows.values() if matches(search, row.table, row.table_label)]
     return Result(data=kept, meta=result.meta)
-
-
-def _never(records: Sequence[WasdeRecord]) -> bool:
-    """A task that reads no commodity needs no XLS."""
-    return False
 
 
 def _list_request(
@@ -756,7 +802,7 @@ async def list_commodities_async(
             its files.
     """
     request = _list_request(year, month, search, release_id, name)
-    result = await _read(year, month, request, _on_layout, release_id, name)
+    result = await _read(year, month, request, release_id, name, needs_titles=_on_layout)
     rows: dict[tuple[str, str | None], WasdeCommodity] = {}
     for record in result.data:
         if record.commodity is None or record.commodity_label is None:
@@ -822,7 +868,7 @@ async def list_regions_async(
             its files.
     """
     request = _list_request(year, month, search, release_id, name)
-    result = await _read(year, month, request, _never, release_id, name)
+    result = await _read(year, month, request, release_id, name)
     rows: dict[str, WasdeRegion] = {}
     for record in result.data:
         if record.region is None or record.region_label is None:
@@ -881,7 +927,7 @@ async def list_attributes_async(
             its files.
     """
     request = _list_request(year, month, search, release_id, name)
-    result = await _read(year, month, request, _never, release_id, name)
+    result = await _read(year, month, request, release_id, name)
     rows: dict[str, WasdeAttribute] = {}
     for record in result.data:
         if record.attribute is None or record.attribute_label is None:
