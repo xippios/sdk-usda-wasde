@@ -455,6 +455,110 @@ layer.
 Observed: 2026-10-28, in `wasde1026.pdf`; no sample holds it, the PDF sample being the
 July 2010 release's.
 
+## The XML beside the XLS
+
+### November 2026, cell by cell
+
+The two files of the November 2026 release, ESMIS release 796142, released 2026-11-10 and
+downloaded without a key on 2026-11-20:
+
+| File | URL | Bytes | sha256 |
+| --- | --- | --- | --- |
+| wasde1126.xml | https://esmis.nal.usda.gov/sites/default/release-files/796142/wasde1126.xml | 2052149 | c285bbba0e9228dfa91f255cdbdacc7612718162d264fe09fe53050ce016780a |
+| wasde1126.xls | https://esmis.nal.usda.gov/sites/default/release-files/796142/wasde1126.xls | 357376 | 109ecac843e4cb1bdc9da5f53560cfa1739b80c51f09e016be2e487f1412557e |
+
+`scripts/compare_month.py` laid them side by side, page by page: each value that the reader
+reads from the XML beside the value cell of the sheet in the same place, the texts of its
+record beside the cells that head the value, and its footnotes beside the notes that the marks
+of those cells call. All 6543 values are equal, and so are the labels and the notes, as the
+reader reads them since this comparison:
+
+| Page | Values | Equal | Different | Labels | Equal | Different | Notes | Equal | Different |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | 160 | 160 | 0 | 1440 | 1440 | 0 | 304 | 304 | 0 |
+| 9 | 140 | 140 | 0 | 1200 | 1200 | 0 | 320 | 320 | 0 |
+| 10 | 180 | 180 | 0 | 1620 | 1620 | 0 | 276 | 276 | 0 |
+| 11 | 198 | 198 | 0 | 1326 | 1326 | 0 | 274 | 274 | 0 |
+| 12 | 112 | 112 | 0 | 784 | 784 | 0 | 236 | 236 | 0 |
+| 13 | 168 | 168 | 0 | 1176 | 1176 | 0 | 348 | 348 | 0 |
+| 14 | 148 | 148 | 0 | 1036 | 1036 | 0 | 364 | 364 | 0 |
+| 15 | 136 | 136 | 0 | 952 | 952 | 0 | 296 | 296 | 0 |
+| 16 | 112 | 112 | 0 | 672 | 672 | 0 | 132 | 132 | 0 |
+| 17 | 52 | 52 | 0 | 312 | 312 | 0 | 112 | 112 | 0 |
+| 18 | 322 | 322 | 0 | 2254 | 2254 | 0 | 466 | 466 | 0 |
+| 19 | 322 | 322 | 0 | 2576 | 2576 | 0 | 466 | 466 | 0 |
+| 20 | 280 | 280 | 0 | 1960 | 1960 | 0 | 404 | 404 | 0 |
+| 21 | 280 | 280 | 0 | 2240 | 2240 | 0 | 404 | 404 | 0 |
+| 22 | 266 | 266 | 0 | 1862 | 1862 | 0 | 374 | 374 | 0 |
+| 23 | 266 | 266 | 0 | 2128 | 2128 | 0 | 374 | 374 | 0 |
+| 24 | 276 | 276 | 0 | 1932 | 1932 | 0 | 394 | 394 | 0 |
+| 25 | 276 | 276 | 0 | 2208 | 2208 | 0 | 394 | 394 | 0 |
+| 26 | 294 | 294 | 0 | 2058 | 2058 | 0 | 434 | 434 | 0 |
+| 27 | 294 | 294 | 0 | 2352 | 2352 | 0 | 430 | 430 | 0 |
+| 28 | 364 | 364 | 0 | 2730 | 2730 | 0 | 476 | 476 | 0 |
+| 29 | 312 | 312 | 0 | 2340 | 2340 | 0 | 408 | 408 | 0 |
+| 30 | 288 | 288 | 0 | 2160 | 2160 | 0 | 384 | 384 | 0 |
+| 31 | 195 | 195 | 0 | 1170 | 1170 | 0 | 281 | 281 | 0 |
+| 32 | 280 | 280 | 0 | 1960 | 1960 | 0 | 185 | 185 | 0 |
+| 33 | 150 | 150 | 0 | 900 | 900 | 0 | 150 | 150 | 0 |
+| 34 | 42 | 42 | 0 | 252 | 252 | 0 | 48 | 48 | 0 |
+| 35 | 252 | 252 | 0 | 1764 | 1764 | 0 | 588 | 588 | 0 |
+| 36 | 168 | 168 | 0 | 1248 | 1248 | 0 | 168 | 168 | 0 |
+| 37 | 210 | 210 | 0 | 1290 | 1290 | 0 | 210 | 210 | 0 |
+| All | 6543 | 6543 | 0 | 47902 | 47902 | 0 | 9700 | 9700 | 0 |
+
+Rows and columns are counted from 0. No value and no label differs. Two kinds of notes differed
+with the reader of 0.3.0, 64 in all, and both files print them alike: each was a fault of the
+reader, mended with this comparison (https://github.com/xippios/sdk-usda-wasde/issues/60).
+
+- `Page 14`, row 16, columns 1 to 4, `Beginning Stocks 2/`: the record's note ended with `by type
+  (in mil. cwt):`, and the sheet's goes on, `22/23- 2.3; 23/24-1.6;24/25—2.8`. The reader took
+  the year `22/23` for a mark.
+- `Page 31`, columns 2 to 15, rows 16, 21, 22 and 23, nine values each, and rows 41, 46, 47 and
+  48, six each, the projected quarters `I*` to `IV*`: the record had no note for the asterisk,
+  and the sheet prints `* Projection.` below the one table and `*Projection.` below the other.
+  The reader read no mark in the quarter.
+
+The workbook's 6542 cells with a number are the 6519 values that are numbers, the years that
+head a column or a row on `Page 31` (6), `Page 32` (7), `Page 33` (4) and `Page 34` (2), and
+the four fillers `1` to `4` of `Page 15`. The other 24 values are the marks `3/` of pages 26
+and 27, text in both files. A number cell holds no more digits than the XML prints, and fewer
+where the XML's end in a zero, 1489 values: page 8's `1068.90` is `1068.9` in a cell whose format
+is `General`, as that of every number cell is. Of the two files the XML alone says how a value
+is printed.
+
+The XML holds no text that the sheets do not print, but the names of its pages (`sr08`) and
+fillers. The sheets print these texts that the XML does not hold, and the record is without
+them:
+
+| Sheet | Row, column | Text | What it is |
+| --- | --- | --- | --- |
+| Page 11 | 31, 0 | `Year beginning June 1` | the heading of the years of wheat by class |
+| Page 12 to 15 | | the eleven block titles | the tables' commodities (Block titles of pages 12 to 15, above), which the record reads from the XLS |
+| Page 14, 15, 16, 17, 33 | 28, 0; 28, 44 and 58, 0; 35, 0; 27, 0; 20 and 45, 0 | `Total` | a row without values at a table's end |
+| Page 16 | 41, 0 | `Sugar` | the heading of the rows of Mexico's table |
+| Page 17 | 11, 0 | `Area` | the heading of the rows `  Planted` and `  Harvested`, whose labels are no more than that in the XML |
+| Page 31, 32, 33, 34 | 8 and 33, 0; 8, 0; 8 and 24, 0; 8, 0 | `Year and Quarter`, `Item`, `Commodity` | the heading of the row labels |
+| Page 33 | 10 and 26, 0 | `Eggs`, `Milk` | the commodity, which the table's title names |
+| Page 34 | 10, 0 | `Product Prices 1/` | the heading of the four product prices, whose note `1/` no record calls |
+| Page 35 to 37 | 7 to 9, 6 to 8 and 6 to 8 | `Root mean square error`, `90 percent` over `confidence interval`, `Average`, … | the headings of the seven statistics, which the XML gives as names of attributes |
+| Page 35 | 10, 3 | `Million Metric Tons` | the unit of the average, the smallest and the largest difference: the XML's page 35 states none, so `unit` is `None` on its records |
+| Page 35 | 61, 0 and 6 | `1/ Footnotes at end of table.`, `CONTINUED` | the notes `1/` and `2/` of page 35 stand on page 36, in the XML too |
+| Page 37 | 40, 0 and 3; 45, 3; 47, 3 | `ANIMAL PROD. `, `Million Pounds`; `Million Dozen`; `Billion Pounds` | the heading and the units of beef to turkeys, of eggs and of milk: the XML's tables 2 to 4 state none, so `unit` is `None` there |
+
+The units of pages 11 to 17 and 31 to 34 stand in both files; the sheet alone prints each once,
+in its place (Page sheets, above). Page 32's note `4/` belongs to its unit, ` Pounds /4`, and
+page 34's `2/` to the heading `Milk Prices 2/`, which the XML holds as layout text (Layout text
+and the commodity headings, above), so no record calls them either.
+
+Observed: 2026-12-03, in the two files above, read from disk with `scripts/compare_month.py`,
+which sent no request, the formats with xlrd. The files are not committed; the samples
+`tests/fixtures/files/wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls`,
+`tests/fixtures/files/wasde_xml/sr08_sr35_sr36.xml`, `tests/fixtures/files/wasde_xml/sr12_sr37.xml`,
+`tests/fixtures/files/wasde_xml/sr13_sr34.xml`, `tests/fixtures/files/wasde_xml/sr14.xml` and
+`tests/fixtures/files/wasde_xml/sr15.xml` hold pages 8 and 12 to 15 of October 2026 in both
+forms, and the script's test compares them.
+
 ## The releases ESMIS lists
 
 ### Release times
