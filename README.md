@@ -36,7 +36,7 @@ choice that a caller cannot make yet stands here with its public issue (sdk-core
 decision 8):
 
 - The TXT tables of the releases before July 2010, the first month whose WASDE has an XML
-  file: `get_data` and the three lists refuse an earlier month before anything is sent
+  file: `get_data` and the four lists refuse an earlier month before anything is sent
   (https://github.com/xippios/sdk-usda-wasde/issues/31).
 - The XLS's page sheets, which print the unit of each row of the U.S. pages, where the XML
   states none, so `unit` stays `None` there
@@ -48,9 +48,9 @@ decision 8):
   (https://github.com/xippios/sdk-usda-wasde/issues/34).
 
 What the package adds is filters after the fetch, since ESMIS serves a month's file whole:
-`get_data`'s `commodity`, `region` and `table`, each compared by equality with a record's
-`_label`, and `search` on the three lists, which answer the distinct labels of the month's
-own records. It packages no list, builds no name or grouping of its own but the fixed table
+`get_data`'s `commodity`, `region`, `table` and `attribute`, each compared by equality with a
+record's `_label`, and `search` on the four lists, which answer the distinct labels of the
+month's own records. It packages no list, builds no name or grouping of its own but the fixed table
 of the report's layout above, and picks no latest release for the caller: `list_releases`
 answers WASDE's releases newest first.
 
@@ -102,7 +102,7 @@ region, the market year with its status, the forecast month, the row label with 
 and statistic, the unit, `value` as printed (`"10.45 *"`) with `value_number` beside it
 (`10.45`), and the footnotes with their texts. Each label stands as printed and beside it
 its `_label`, the text with its line breaks, runs of spaces and footnote marks left out,
-which the filters `commodity`, `region` and `table` compare; a market year's leaves its
+which the filters `commodity`, `region`, `table` and `attribute` compare; a market year's leaves its
 status out too (`"2025/26"` for `"2025/26 (Est.) "`). Where the XML names the commodity or
 the region only in the table's title, the record reads it there, and `commodity_source`
 and `region_source` say `title`; on pages 12 to 15, whose
@@ -113,11 +113,19 @@ ADR-0060, decision 7, amendment 2026-11-29), and `commodity_source` says which: 
 states: the subtitle of the world and summary pages (8 to 10, 18 to 30), the label of a
 reliability table for its average, smallest and largest, and in the oldest files for its
 average difference and its largest below and above; on the U.S. pages it is `None`,
-since the XML does not say which of its repeated unit rows the page shows.
+since the XML does not say which of its repeated unit rows the page shows. A subtitle that
+is no unit stands as the last of the record's footnotes, a note without a mark, followed by
+the note of each mark it carries: page 14's `(Rough Equivalent of Rough and Milled Rice)`,
+the basis of its rice figures, and on pages 35 to 37 from July 2010 to April 2011 the years
+that the reliability statistics cover
+(https://github.com/xippios/sdk-usda-wasde/issues/76,
+https://github.com/xippios/sdk-usda-wasde/issues/85).
 
-`list_tables`, `list_commodities` and `list_regions` answer the distinct labels of the
-month's own records, read from its file, so every label and footnote is the month's.
-`get_data` and the three lists refuse a month before July 2010, the first whose WASDE has
+`list_tables`, `list_commodities`, `list_regions` and `list_attributes` answer the distinct
+labels of the month's own records, read from its file, so every label and footnote is the
+month's: `list_attributes` the row labels, 110 to 138 texts as printed in each month that
+`docs/upstream/OBSERVED.md` records, each with its `attribute_label`, which `get_data`'s `attribute` compares, and the tables that print it.
+`get_data` and the four lists refuse a month before July 2010, the first whose WASDE has
 an XML file, before anything is sent: the TXT tables before it are
 https://github.com/xippios/sdk-usda-wasde/issues/31. On the reliability pages 35 to 37 the
 `statistic` names differ with the year: until April 2011 at least they are `average_percent`,
@@ -174,10 +182,11 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
 | ESMIS `esmis_api_release_findByIdentifier` for `wasde`, through xippios-usda-esmis's `list_releases`, pages walked newest first | `list_releases(*, since=None, until=None)` | `usda_wasde_list_releases` | alpha |
-| the month's XML, downloaded through xippios-usda-esmis's `download_release_file`, parsed by `parse_wasde_xml`, and for pages 12 to 15 the block titles of its XLS | `get_data(year, month, *, commodity=None, region=None, table=None, release_id=None, name=None)` | `usda_wasde_get_data` | alpha |
+| the month's XML, downloaded through xippios-usda-esmis's `download_release_file`, parsed by `parse_wasde_xml`, and for pages 12 to 15 the block titles of its XLS | `get_data(year, month, *, commodity=None, region=None, table=None, attribute=None, release_id=None, name=None)` | `usda_wasde_get_data` | alpha |
 | the month's XML, its tables' titles | `list_tables(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_tables` | alpha |
 | the month's XML and XLS, its records' commodities | `list_commodities(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_commodities` | alpha |
 | the month's XML, its records' regions | `list_regions(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_regions` | alpha |
+| the month's XML, its records' row labels | `list_attributes(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_attributes` | alpha |
 | the month's narrative: its XLS's sheet `WASDE Text` read with xlrd, else its PDF's narrative pages read with pypdf, text only | `get_report_text(year, month, *, release_id=None, name=None)` | `usda_wasde_get_report_text` | alpha |
 
 ## Upstream terms and attribution

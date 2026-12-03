@@ -8,6 +8,7 @@ from xippios.usda.wasde._version import __version__
 from xippios.usda.wasde.tasks import (
     get_data,
     get_report_text,
+    list_attributes,
     list_commodities,
     list_regions,
     list_releases,
@@ -18,6 +19,7 @@ __all__ = [
     "__version__",
     "get_data",
     "get_report_text",
+    "list_attributes",
     "list_commodities",
     "list_regions",
     "list_releases",

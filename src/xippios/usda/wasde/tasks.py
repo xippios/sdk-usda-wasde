@@ -34,16 +34,17 @@ What every task follows:
   any file is requested. ``meta.notes`` names the month's other releases that carry a file of
   the format read, where the walk found several, and the release's other files of the format
   read.
-- ``get_data``, ``list_tables``, ``list_commodities`` and ``list_regions`` read the release's
-  XML (``parse.wasde_xml``) and refuse a month before July 2010, the first with an XML
+- ``get_data``, ``list_tables``, ``list_commodities``, ``list_regions`` and
+  ``list_attributes`` read the release's XML (``parse.wasde_xml``) and refuse a month before
+  July 2010, the first with an XML
   file, before anything is sent (the maintainer's decision of 2026-11-27). Where the
   release has an XLS, ``list_commodities`` reads it too wherever the month's records hold
-  one of pages 12 to 15, and ``get_data`` wherever its ``table`` and ``region`` keep one,
-  whatever its ``commodity`` then keeps, for the block titles that name those tables'
-  commodities (``parse.wasde_xls.read_block_titles``); where the XLS does not give them, the
-  fixed table of the report's layout names them (``parse.wasde_xml.LAYOUT``; sdk-core
-  ADR-0060, decision 7, amendment 2026-11-29). ``list_tables`` and ``list_regions`` never
-  read the XLS.
+  one of pages 12 to 15, and ``get_data`` wherever its ``table``, ``region`` and
+  ``attribute`` keep one, whatever its ``commodity`` then keeps, for the block titles that
+  name those tables' commodities (``parse.wasde_xls.read_block_titles``); where the XLS does
+  not give them, the fixed table of the report's layout names them
+  (``parse.wasde_xml.LAYOUT``; sdk-core ADR-0060, decision 7, amendment 2026-11-29).
+  ``list_tables``, ``list_regions`` and ``list_attributes`` never read the XLS.
 - ``get_report_text`` reads the release's XLS, sheet ``WASDE Text``, or its PDF's narrative
   pages, text only, where the release has no XLS, or its XLS has no such sheet, no text in
   it or only its placeholder (``parse.wasde_xls.PLACEHOLDER``) while the release has a PDF
@@ -53,8 +54,8 @@ What every task follows:
   releases is walked.
 - ESMIS serves a month's file whole and filters nothing in it, so the package filters after
   the fetch (conventions §2; sdk-core ADR-0061, decision 2): ``get_data``'s ``commodity``,
-  ``region`` and ``table`` keep the records whose ``_label`` equals them, and the lists'
-  ``search`` the rows where its text occurs, ignoring case (core's ``matches``).
+  ``region``, ``table`` and ``attribute`` keep the records whose ``_label`` equals them, and
+  the lists' ``search`` the rows where its text occurs, ignoring case (core's ``matches``).
 - Each call downloads its files into a temporary directory, which it removes, and keeps no
   file between calls. Each task's description states the most requests that one call
   sends and, at the 4 attempts that esmis's client gives each, the most it can spend
@@ -101,6 +102,7 @@ from xippios.usda.esmis.models import ReleaseFile
 from xippios.usda.wasde._client import SOURCE
 from xippios.usda.wasde.models import (
     Release,
+    WasdeAttribute,
     WasdeCommodity,
     WasdePdfPage,
     WasdeRecord,
@@ -120,6 +122,7 @@ from xippios.usda.wasde.parse.wasde_xml import PAGES, parse_wasde_xml
 __all__ = [
     "get_data",
     "get_report_text",
+    "list_attributes",
     "list_commodities",
     "list_regions",
     "list_releases",
@@ -141,15 +144,17 @@ BULK_TASKS: frozenset[str] = frozenset()
 # (tests/test_tasks.py). An answer may pass 500,000 bytes. It is unpaged: a continuation
 # would run the task again and download the month's file again (sdk-core ADR-0061,
 # decision 9). Its note names the filters and the tools that list them (ADR-0038, decisions
-# 2 and 3). Every other tool keeps the default, 200 rows or 64 KB.
+# 2 and 3). Every other tool keeps the default, 200 rows or 64 KB: list_attributes' longest
+# answer of those files, April 2015's, is 138 rows of 21,936 bytes (tests/test_tasks.py).
 MCP_CAPS: Mapping[str, ResultCap] = {
     "get_data": ResultCap(
         max_rows=640,
         max_bytes=655_360,
         note=(
-            "pass table, from usda_wasde_list_tables, to read one table whole, and commodity "
-            "or region, from usda_wasde_list_commodities and usda_wasde_list_regions, to read "
-            "a part of it; each keeps the records whose _label equals it"
+            "pass table, from usda_wasde_list_tables, to read one table whole, and commodity, "
+            "region or attribute, from usda_wasde_list_commodities, usda_wasde_list_regions "
+            "and usda_wasde_list_attributes, to read a part of it; each keeps the records "
+            "whose _label equals it"
         ),
     ),
 }
@@ -555,10 +560,14 @@ def _on_layout(records: Sequence[WasdeRecord]) -> bool:
     return any(record.commodity_source == "layout" for record in records)
 
 
-def _kept(record: WasdeRecord, table: str | None, region: str | None) -> bool:
-    """Whether ``get_data``'s table and region filters keep the record."""
-    return (table is None or record.table_label == table) and (
-        region is None or record.region_label == region
+def _kept(
+    record: WasdeRecord, table: str | None, region: str | None, attribute: str | None
+) -> bool:
+    """Whether ``get_data``'s filters that read no XLS keep the record: table, region, attribute."""
+    return (
+        (table is None or record.table_label == table)
+        and (region is None or record.region_label == region)
+        and (attribute is None or record.attribute_label == attribute)
     )
 
 
@@ -569,6 +578,7 @@ async def get_data_async(
     commodity: str | None = None,
     region: str | None = None,
     table: str | None = None,
+    attribute: str | None = None,
     release_id: int | None = None,
     name: str | None = None,
 ) -> Result[list[WasdeRecord]]:
@@ -598,6 +608,9 @@ async def get_data_async(
             ``"World"``, ``"U.S."``; ``list_regions`` lists them.
         table: Keep the records whose ``table_label`` is this, e.g. ``"World Wheat Supply
             and Use"``; ``list_tables`` lists them.
+        attribute: Keep the records whose ``attribute_label`` is this, the row label as
+            read, e.g. ``"Ending Stocks"``, which the world pages print with a line break;
+            ``list_attributes`` lists them.
         release_id: The ESMIS id of the month's release to read, e.g. ``95546``, one of
             November 2019's three, as ``list_releases`` gives it; the list is then not
             walked. ``None`` (the default) reads the month's latest release with an XML
@@ -616,6 +629,7 @@ async def get_data_async(
         "commodity": commodity,
         "region": region,
         "table": table,
+        "attribute": attribute,
         "release_id": release_id,
         "name": name,
     }
@@ -623,14 +637,14 @@ async def get_data_async(
         year,
         month,
         request,
-        lambda records: _on_layout([r for r in records if _kept(r, table, region)]),
+        lambda records: _on_layout([r for r in records if _kept(r, table, region, attribute)]),
         release_id,
         name,
     )
     kept = [
         record
         for record in result.data
-        if _kept(record, table, region)
+        if _kept(record, table, region, attribute)
         and (commodity is None or record.commodity_label == commodity)
     ]
     return Result(data=kept, meta=result.meta)
@@ -821,6 +835,69 @@ async def list_regions_async(
             row.tables.append(record.table_label)
     kept = [
         row for row in rows.values() if matches(search, row.region, row.region_label, *row.tables)
+    ]
+    return Result(data=kept, meta=result.meta)
+
+
+async def list_attributes_async(
+    year: int,
+    month: int,
+    *,
+    search: str | None = None,
+    release_id: int | None = None,
+    name: str | None = None,
+) -> Result[list[WasdeAttribute]]:
+    r"""The row labels of a month's WASDE release, as printed and as read, with their tables.
+
+    One row per distinct row label text of the month's records in the order of the file,
+    read from the release's XML, 110 to 138 a month in the files read whole: page 14's
+    ``"  Ending Stocks"`` and the world pages' ``"Ending\r\nStocks"`` both read ``"Ending
+    Stocks"``, the ``attribute_label`` that ``get_data``'s ``attribute`` compares. A row's
+    ``tables`` are those that print it; ``release_id`` and ``name`` choose a release or a file
+    as there. Requests: the pages of ESMIS's list from the newest to one past the month, at
+    most 24, then the release and the XML: 26 at most, 104 with 4 attempts each.
+    ``release_id`` reads no list: 2 at most, 8. A month before July 2010 raises
+    ``InvalidRequestError`` before anything is sent, a past month without a WASDE answers the
+    empty list with a note, and a month after the latest ``NotFoundError``.
+
+    Args:
+        year: The report's year, e.g. ``2026``.
+        month: The report's month, 1 to 12, e.g. ``10``. A month before July 2010 raises
+            ``InvalidRequestError``, and a file of a form that the reader does not know
+            raises ``ValidationError`` after its download, naming the file.
+        search: Keep the rows where this text occurs, ignoring case, in the row label as
+            printed or as read or in one of its tables, e.g. ``"ending stocks"``,
+            ``"price"``; ``None`` (the default) keeps every row.
+        release_id: The ESMIS id of the month's release to read, e.g. ``95546``, one of
+            November 2019's three, as ``list_releases`` gives it; the list is then not
+            walked. ``None`` (the default) reads the month's latest release with an XML
+            file. An id of another month or publication raises ``InvalidRequestError``
+            naming both dates.
+        name: The XML file to read, by its name as ``list_releases`` gives it, e.g.
+            ``"ORIGwasde-08-12-2013.xml"``, August 2013's original. ``None`` (the default)
+            reads the release's first XML file whose name marks no original or revision
+            (``ORIG…``, ``R1…``), else its first, and ``meta.notes`` names the others. A name
+            the release lacks, or of another format, raises ``InvalidRequestError`` naming
+            its files.
+    """
+    request = _list_request(year, month, search, release_id, name)
+    result = await _read(year, month, request, _never, release_id, name)
+    rows: dict[str, WasdeAttribute] = {}
+    for record in result.data:
+        if record.attribute is None or record.attribute_label is None:
+            continue
+        row = rows.setdefault(
+            record.attribute,
+            WasdeAttribute(
+                attribute=record.attribute, attribute_label=record.attribute_label, tables=[]
+            ),
+        )
+        if record.table_label not in row.tables:
+            row.tables.append(record.table_label)
+    kept = [
+        row
+        for row in rows.values()
+        if matches(search, row.attribute, row.attribute_label, *row.tables)
     ]
     return Result(data=kept, meta=result.meta)
 
@@ -1058,6 +1135,7 @@ async def get_report_text_async(
 
 get_data = sync(get_data_async)
 get_report_text = sync(get_report_text_async)
+list_attributes = sync(list_attributes_async)
 list_commodities = sync(list_commodities_async)
 list_regions = sync(list_regions_async)
 list_releases = sync(list_releases_async)

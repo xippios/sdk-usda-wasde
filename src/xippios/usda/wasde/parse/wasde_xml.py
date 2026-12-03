@@ -120,7 +120,8 @@ page whose XML holds no unit attribute a table value takes its table's
 ``sub_report_subtitle`` as printed (pages 8 to 10 and 18 to 30); a page whose XML holds
 unit attributes, the U.S. pages, leaves it ``None``, since the XML repeats every unit row
 in every row group of a matrix and keeps no trace of which the page prints before which
-rows (``OBSERVED.md``).
+rows (``OBSERVED.md``). A subtitle that a value does not take as its unit stands among its
+footnotes (below).
 
 **Values.** ``value`` is the attribute's text as printed; ``value_number`` its number
 (core's ``parse_decimal``), its thousands separators and its marks left out, ``None``
@@ -135,7 +136,17 @@ the table's note (``"Note: Totals may not add due to rounding."``), and for each
 ``22/23- 2.3``, is no mark. A record carries the table's note, then a ``WasdeFootnote``
 for each mark of its table, commodity, region, market year, forecast month, row label,
 class, unit and value, in that order, with the note of the same mark, ``N/`` and ``/N``
-alike, or ``None`` where the footer has none.
+alike, or ``None`` where the footer has none. After them a record carries its table's
+subtitle where its value does not take the subtitle as its unit, as a note without a mark,
+``on`` ``"table"``, as printed but for the spaces around it, then a ``WasdeFootnote`` for each
+mark the subtitle carries, with its note as above, ``on`` ``"table"`` too. So page 14's
+records say their basis, ``(Rough Equivalent of Rough and Milled Rice)``, which their page,
+one with unit rows, never reads as a unit (https://github.com/xippios/sdk-usda-wasde/issues/76),
+and the statistics of pages 35 to 37 until April 2011 at least the years that they cover,
+``Differences between projected & final estimate, 1981/82-2009/10 1/``, ``2/`` on page 37,
+with the note of its mark, which page 35 leaves to page 36
+(https://github.com/xippios/sdk-usda-wasde/issues/85).
+The footnotes before the subtitle's are those that 0.3.0 gave, in its order.
 """
 
 import re
@@ -345,6 +356,7 @@ class _Item:
     table: str
     footer: str | None
     unit: str | None
+    subtitle: str | None
     region: str | None
     commodity: tuple[str, CommoditySource] | None
 
@@ -407,20 +419,35 @@ def _year(text: str | None) -> str | None:
     return read if status is None else status.group("year")
 
 
-def _footnotes(item: _Item, texts: Mapping[FootnoteOn, str | None]) -> list[WasdeFootnote]:
-    """The table's note and a footnote for each mark of the record's texts, field by field."""
+def _footnotes(
+    item: _Item, texts: Mapping[FootnoteOn, str | None], subtitle: str | None
+) -> list[WasdeFootnote]:
+    """The table's note, a footnote for each mark of the record's texts, then ``subtitle``.
+
+    The marks are read field by field; ``subtitle`` is the table's subtitle where the value
+    does not take it as its unit, followed by a footnote for each of its marks.
+    """
     note, notes = _notes(item.footer)
     found = [WasdeFootnote(on="table", mark=None, text=note)] if note else []
     for on in _ON:
         for mark in marks(texts.get(on)):
             found.append(WasdeFootnote(on=on, mark=mark, text=notes.get(_key(mark))))
+    printed = (subtitle or "").strip()
+    if printed:
+        found.append(WasdeFootnote(on="table", mark=None, text=printed))
+        for mark in marks(printed):
+            found.append(WasdeFootnote(on="table", mark=mark, text=notes.get(_key(mark))))
     return found
 
 
 def _record(
     item: _Item, labels: Mapping[str, str], statistic: str | None, unit: str | None, value: str
 ) -> WasdeRecord:
-    """One value's record from its item and the labels of its path."""
+    """One value's record from its item and the labels of its path.
+
+    A table value whose item carries a unit takes the table's subtitle as that unit; any other
+    value, a statistic or a value of a page with unit rows, carries the subtitle as a note.
+    """
     region = labels.get("region", labels.get("commodity_header"))
     region_source: RegionSource | None = None
     if region is None and item.region is not None:
@@ -465,7 +492,9 @@ def _record(
         unit_label=label(unit),
         value=value,
         value_number=_number(value),
-        footnotes=_footnotes(item, texts),
+        footnotes=_footnotes(
+            item, texts, None if statistic is None and item.unit is not None else item.subtitle
+        ),
     )
 
 
@@ -702,6 +731,7 @@ def _page(
                 table=table,
                 footer=footnotes[index],
                 unit=None if unit_rows else subtitles[index],
+                subtitle=subtitles[index],
                 region=region.group(1) if region else None,
                 commodity=commodity,
             ),

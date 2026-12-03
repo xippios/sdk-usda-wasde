@@ -31,8 +31,8 @@ The sizes agree with those ESMIS's page of the release printed on 2026-10-28 (91
 119.51 KB, 346 KB and 3.4 MB, in units of 1024;
 https://github.com/xippios/sdk-usda-wasde/blob/eea3bb95b6740f21adc77e4f5c99f19a0fb6a8a2/docs/upstream/pages/release-wasde.md).
 The release history below is read from the 703 WASDE releases that xippios-usda-esmis's
-`list_releases("wasde")` returned on 2026-10-28, every page of the list. No other
-release file was read for this file.
+`list_releases("wasde")` returned on 2026-10-28, every page of the list. The notes from
+"Older and revised files" on were read from the other release files that each of them names.
 
 ## The four files
 
@@ -40,7 +40,7 @@ release file was read for this file.
 
 | Kind | Format | Holds |
 | --- | --- | --- |
-| XML | UTF-8 with a byte order mark, CRLF line ends, indented by two spaces | the tables of pages 8 to 37, one element per page, values as printed text |
+| XML | UTF-8 with a byte order mark, CRLF line ends, indented by two spaces, which not every month's file is (Line layout, below) | the tables of pages 8 to 37, one element per page, values as printed text |
 | XLS | Excel 97-2003 workbook (BIFF8, OLE2 signature `D0 CF 11 E0 A1 B1 1A E1`) | the narrative in sheet `WASDE Text`, the tables of pages 8 to 37 in sheets `Page 8` to `Page 37`, values as numbers |
 | TXT | ASCII, CRLF line ends, at most 80 characters a line | the tables of pages 8 to 37 as printed, fixed width |
 | PDF | PDF 1.6, 40 pages | the whole report: narrative, tables, back matter |
@@ -359,6 +359,68 @@ URLs; samples `tests/fixtures/files/wasde_xml/2010_07_sr18_sr35_sr36_sr37.xml`,
 recordings `tests/fixtures/release_find_by_identifier/wasde_page8.json`, the releases of
 2010-02 to 2012-01 with their files, and `tests/fixtures/release_find_by_id/95659.json`.
 
+### Line layout
+
+The files differ in their line layout, which the reader does not read. Four of the 26 files of
+the table above with October 2026's own break their lines with CR LF and indent each element by
+two spaces, 3,454,224 to 3,719,364 bytes: those of 2010-07, 2010-08, 2018-12 (`latest.xml` of
+release 95556) and 2026-10. The other 23 stand on one line, without a CR, an LF or an indent
+between the elements, 1,985,110 to 2,130,773 bytes, the November 2026 file among them: release
+796142's `wasde1126.xml`, 2,052,149 bytes, sha256
+`c285bbba0e9228dfa91f255cdbdacc7612718162d264fe09fe53050ce016780a`. Every file starts with the
+byte order mark, and in every file a line break inside a label is written `&#xD;&#xA;`, from
+4,160 of them in April 2011 to 4,444 since October 2023, November 2026 and October 2026 among
+them. So the size of a month's XML says nothing of its form: the latest file that the live run
+downloads is about 2 MB where it stands on one line and about 3.5 MB where it is indented
+(https://github.com/xippios/sdk-usda-wasde/issues/42).
+
+Observed: 2026-12-03, in the files of the table above, read from disk, which sent no request,
+and in `wasde1026.xml`; the samples keep a file's bytes up to the root's opening tag and its
+pages whole with the line breaks between them, `tests/fixtures/files/wasde_xml/2010_07_sr18_sr35_sr36_sr37.xml`
+indented and `tests/fixtures/files/wasde_xml/2011_04_sr35_sr36_sr37.xml` on one line.
+
+### Subtitles that are no unit
+
+A page's subtitle is the unit of its tables' values where the page holds no unit attribute
+(Units on elements, above), and else the reader reads it as no unit. In the 26 files of the
+table above two subtitles are no value's unit:
+
+- page 14's, `(Rough Equivalent of Rough and Milled Rice)`, in every file: the page has unit
+  rows, and the subtitle alone states the basis of its U.S. rice figures, where the world pages
+  state theirs in the title, `World Rice Supply and Use  (Milled Basis)  1/`;
+- that of pages 35 to 37, `Differences between projected & final estimate, 1981/82-2009/10 1/`,
+  `2/` on page 37, in the five files from July 2010 to April 2011, the form of either month: a
+  statistic takes no subtitle as its unit. The note of `1/` stands on page 36, `Final estimate
+  for 1981/82-2008/09 is defined as the first November estimate following the marketing year,
+  and for 2009/10 last month's estimate.` in July 2010, and that of page 37's `2/` on page 37.
+  Page 35 prints none of its notes, as in November 2026 (November 2026, cell by cell, below).
+
+No other page of these files has a subtitle that is no unit, and no reliability page has a
+subtitle from July 2011 on. A record carries such a subtitle after its other footnotes, as a
+note without a mark, with the note of each of its marks
+(https://github.com/xippios/sdk-usda-wasde/issues/76,
+https://github.com/xippios/sdk-usda-wasde/issues/85).
+
+Observed: 2026-12-03, in the files of the table above, read from disk, which sent no request;
+samples `tests/fixtures/files/wasde_xml/sr14.xml`,
+`tests/fixtures/files/wasde_xml/2010_07_sr18_sr35_sr36_sr37.xml` and
+`tests/fixtures/files/wasde_xml/2011_04_sr35_sr36_sr37.xml`.
+
+### Row labels
+
+The row labels of a month's records, `attribute`, are 88 to 93 as read, in 110 to 138 texts as
+printed, in the 26 files of the table above: a label stands with an indent, a line break or a
+mark in some tables and without in others, `Ending Stocks` on page 11, `  Ending Stocks` on page
+14 and `Ending&#xD;&#xA;Stocks` on the world pages, all `Ending Stocks` as read. The fewest texts,
+110, are January 2011's, the most, 138, April 2015's, and November 2026 has 132 for 88 labels.
+The values of page 31, whose rows are quarters and its columns the commodities, and of page
+37's animal products carry no row label, 231 to 237 a month. Two labels differ in their case
+alone, `Ending Stocks` and page 15's `Ending stocks`.
+
+Observed: 2026-12-03, in the files of the table above, read from disk with the reader, which
+sent no request; sample `tests/fixtures/files/wasde_xml/sr11_sr24.xml`, which holds page 11's
+and page 24's.
+
 ## XLS
 
 ### Sheets
@@ -545,7 +607,7 @@ reader reads them since this comparison:
 | 11 | 198 | 198 | 0 | 1326 | 1326 | 0 | 274 | 274 | 0 |
 | 12 | 112 | 112 | 0 | 784 | 784 | 0 | 236 | 236 | 0 |
 | 13 | 168 | 168 | 0 | 1176 | 1176 | 0 | 348 | 348 | 0 |
-| 14 | 148 | 148 | 0 | 1036 | 1036 | 0 | 364 | 364 | 0 |
+| 14 | 148 | 148 | 0 | 1036 | 1036 | 0 | 512 | 512 | 0 |
 | 15 | 136 | 136 | 0 | 952 | 952 | 0 | 296 | 296 | 0 |
 | 16 | 112 | 112 | 0 | 672 | 672 | 0 | 132 | 132 | 0 |
 | 17 | 52 | 52 | 0 | 312 | 312 | 0 | 112 | 112 | 0 |
@@ -569,7 +631,7 @@ reader reads them since this comparison:
 | 35 | 252 | 252 | 0 | 1764 | 1764 | 0 | 588 | 588 | 0 |
 | 36 | 168 | 168 | 0 | 1248 | 1248 | 0 | 168 | 168 | 0 |
 | 37 | 210 | 210 | 0 | 1290 | 1290 | 0 | 210 | 210 | 0 |
-| All | 6543 | 6543 | 0 | 47902 | 47902 | 0 | 9700 | 9700 | 0 |
+| All | 6543 | 6543 | 0 | 47902 | 47902 | 0 | 9848 | 9848 | 0 |
 
 Rows and columns are counted from 0. No value and no label differs. Two kinds of notes differed
 with the reader of 0.3.0, 64 in all, and both files print them alike: each was a fault of the
@@ -582,6 +644,11 @@ reader, mended with this comparison (https://github.com/xippios/sdk-usda-wasde/i
   48, six each, the projected quarters `I*` to `IV*`: the record had no note for the asterisk,
   and the sheet prints `* Projection.` below the one table and `*Projection.` below the other.
   The reader read no mark in the quarter.
+
+Page 14's notes are 148 more since the reader carries the page's subtitle, `(Rough Equivalent
+of Rough and Milled Rice)`, row 6, column 0, on each of its records, which the reader of 0.3.0
+left out, and the comparison lays it beside the sheet's subtitle above the table
+(Subtitles that are no unit, above; https://github.com/xippios/sdk-usda-wasde/issues/76).
 
 The workbook's 6542 cells with a number are the 6519 values that are numbers, the years that
 head a column or a row on `Page 31` (6), `Page 32` (7), `Page 33` (4) and `Page 34` (2), and

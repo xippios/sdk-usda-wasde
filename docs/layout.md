@@ -21,9 +21,9 @@ src/xippios/usda/wasde/
                    the package holds no errors.py, since it refuses with core's errors
   models.py        also Release, esmis's release projected; WasdeRecord with WasdeFootnote,
                    one value of a release's XML, complete in itself; WasdeTable,
-                   WasdeCommodity and WasdeRegion, the rows of the three list tasks; and
-                   WasdeXlsText and WasdePdfPage, a paragraph of the XLS's narrative and a
-                   narrative page of the PDF
+                   WasdeCommodity, WasdeRegion and WasdeAttribute, the rows of the four list
+                   tasks; and WasdeXlsText and WasdePdfPage, a paragraph of the XLS's
+                   narrative and a narrative page of the PDF
   api/             empty: the package wraps no endpoint of its own; ESMIS's catalog and the
                    download are xippios-usda-esmis's tasks (sdk-core ADR-0021)
   parse/           wasde_xml.py, parse_wasde_xml, the records of a release's XML with

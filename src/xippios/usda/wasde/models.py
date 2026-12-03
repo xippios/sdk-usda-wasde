@@ -15,8 +15,8 @@ element or a matrix of the file (``sr12``, ``matrix2``).
 ``Release`` is ESMIS's release of WASDE, projected from ``xippios-usda-esmis``'s model
 (sdk-core ADR-0021). ``WasdeRecord`` is one value of a release's tables, read from its
 XML by ``parse.wasde_xml.parse_wasde_xml``, with its footnotes as ``WasdeFootnote``.
-``WasdeTable``, ``WasdeCommodity`` and ``WasdeRegion`` are the rows of the three list
-tasks, each the distinct texts of one field of a month's records. ``WasdeXlsText`` is
+``WasdeTable``, ``WasdeCommodity``, ``WasdeRegion`` and ``WasdeAttribute`` are the rows of the
+four list tasks, each the distinct texts of one field of a month's records. ``WasdeXlsText`` is
 one paragraph of the narrative in the XLS and ``WasdePdfPage`` one narrative page of the
 PDF, text only (sdk-core ADR-0020 decision 4). No record here carries a documented
 personal identifier (sdk-core ADR-0017).
@@ -34,6 +34,7 @@ __all__ = [
     "FootnoteOn",
     "RegionSource",
     "Release",
+    "WasdeAttribute",
     "WasdeCommodity",
     "WasdeFootnote",
     "WasdePdfPage",
@@ -100,11 +101,15 @@ class WasdeFootnote(UpstreamModel):
     ``sub_report_footer`` attributes, ``parse_wasde_xml``): the words after the mark up to
     the next mark, as printed but for the spaces around them. A table's note that no mark
     refers to, such as ``"Note: Totals may not add due to rounding."``, stands on each of
-    the table's records with ``on`` ``"table"`` and no ``mark``.
+    the table's records with ``on`` ``"table"`` and no ``mark``, and so does the table's
+    subtitle on each record whose value does not take it as its unit, page 14's ``"(Rough
+    Equivalent of Rough and Milled Rice)"``, after the record's other footnotes, with a
+    footnote for each mark it carries.
 
     Attributes:
         on: The field whose printed text carries the mark, e.g. ``"table"`` for the title's
-            ``1/``, ``"region"`` for ``"World  3/"``, ``"value"`` for ``"10.45 *"``.
+            ``1/`` or the subtitle's, ``"region"`` for ``"World  3/"``, ``"value"`` for
+            ``"10.45 *"``.
         mark: The mark as printed, e.g. ``"1/"``, ``"/2"`` (``"Total /2\r\nDomestic"``),
             ``"*"``, ``"**"``; ``None`` for a table's note without one.
         text: The footnote's text, e.g. ``"Aggregate of local marketing years."``; ``None``
@@ -201,7 +206,12 @@ class WasdeRecord(UpstreamModel):
             where the text holds no number, as ``"3/"``, a footnote's mark printed in
             place of a value (https://github.com/xippios/sdk-usda-wasde/issues/22).
         footnotes: The record's footnotes in the order of its fields: the table's note
-            without a mark, then each mark its texts carry, with the footnote's text.
+            without a mark, then each mark its texts carry, with the footnote's text; then,
+            where the value does not take the table's subtitle as its unit, the subtitle as
+            a note without a mark and each mark it carries: on page 14 ``"(Rough Equivalent
+            of Rough and Milled Rice)"``, the basis of its U.S. rice figures, and on pages 35
+            to 37 until April 2011 at least ``"Differences between projected & final
+            estimate, 1981/82-2009/10 1/"`` with the note of its mark.
     """
 
     page_title: str
@@ -284,6 +294,26 @@ class WasdeRegion(UpstreamModel):
 
     region: str
     region_label: str
+    tables: list[str]
+
+
+class WasdeAttribute(UpstreamModel):
+    r"""One row label of a month's WASDE release, as its records name it: a ``list_attributes`` row.
+
+    One row per distinct ``attribute`` text of the month's records, in the order of the file,
+    so a label printed with several indents, line breaks or marks has a row for each; a record
+    without a row label, on page 31 or among page 37's animal products, gives none.
+
+    Attributes:
+        attribute: The row label as printed, e.g. ``"Ending Stocks"``, ``"Ending\r\nStocks"``,
+            ``"  Beginning Stocks 2/"``.
+        attribute_label: As read, e.g. ``"Ending Stocks"``, ``"Beginning Stocks"``: what
+            ``get_data``'s ``attribute`` compares.
+        tables: The labels of the tables whose records carry it, in the order of the file.
+    """
+
+    attribute: str
+    attribute_label: str
     tables: list[str]
 
 
