@@ -211,9 +211,10 @@ class WasdeRecord(UpstreamModel):
             that it has a unit of its own (``"Avg. Farm Price ($/bu)  2/"``, ``"Stocks to
             Use Ratio"``, ``"Per Capita"``) or the XLS was not read.
         unit_label: ``unit`` as read, e.g. ``"(Million Metric Tons)"``.
-        unit_source: ``None`` where the XML states the unit or no unit is read; ``"xls"``
-            where it is the unit that the same release's XLS prints over the value on a
-            U.S. page (``"Million Acres"`` over page 12's ``Area Planted``).
+        unit_source: ``None``, the default, where the XML states the unit or no unit is
+            read, so a record of 0.3.0's fields still validates; ``"xls"`` where it is the
+            unit that the same release's XLS prints over the value on a U.S. page
+            (``"Million Acres"`` over page 12's ``Area Planted``).
         value: The value as printed, e.g. ``"2,141"``, ``"-4"``, ``"10.45 *"``, ``"3/"``.
         value_number: ``value`` as a number, its thousands separators and its marks left
             out: ``Decimal("2141")``, ``Decimal("10.45")`` for ``"10.45 *"``; ``None``
@@ -249,7 +250,7 @@ class WasdeRecord(UpstreamModel):
     statistic: str | None
     unit: str | None
     unit_label: str | None
-    unit_source: UnitSource | None
+    unit_source: UnitSource | None = None
     value: str
     value_number: Decimal | None
     footnotes: list[WasdeFootnote]
