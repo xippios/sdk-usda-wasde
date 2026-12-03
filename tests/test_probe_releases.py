@@ -3,7 +3,7 @@
 The script reads the WASDE files that tell in which month the XML's form changed
 (https://github.com/xippios/sdk-usda-wasde/issues/19); these tests send nothing upstream: the
 run is answered from memory, from a list of releases invented in the test and the samples of
-the three forms.
+the four forms.
 """
 
 import ast
@@ -22,6 +22,7 @@ import pytest
 import respx
 from xippios.core import RetryPolicy
 from xippios.core.testing import load_fixture
+from xippios.usda.esmis.models import Release, ReleaseResults
 
 from xippios.usda.wasde import _client
 
@@ -30,7 +31,8 @@ SCRIPT = ROOT / "scripts" / "probe_releases.py"
 FIXTURES = ROOT / "tests" / "fixtures"
 SAMPLES = FIXTURES / "files" / "wasde_xml"
 FIRST = SAMPLES / "2010_07_sr18_sr35_sr36_sr37.xml"
-SECOND = SAMPLES / "2014_10_sr18_sr35_sr36_sr37.xml"
+SECOND = SAMPLES / "2011_04_sr35_sr36_sr37.xml"
+THIRD = SAMPLES / "2014_10_sr18_sr35_sr36_sr37.xml"
 ESMIS = "https://esmis.nal.usda.gov"
 
 
@@ -62,7 +64,7 @@ def test_a_run_sends_at_most_thirty_five_requests() -> None:
 
 # The bisection, on a list of months invented here.
 
-OLD, NEW, THIRD = frozenset({"old"}), frozenset({"new"}), frozenset({"third"})
+OLD, BETWEEN, NEW = frozenset({"old"}), frozenset({"between"}), frozenset({"new"})
 
 
 def bisected(forms: list[frozenset[str]]) -> tuple[list[int], list[tuple[int, int]]]:
@@ -92,7 +94,7 @@ def test_the_bisection_finds_the_change_among_eleven_months_in_four_files(old: i
 def test_the_bisection_names_a_third_form_and_the_months_it_left_open() -> None:
     """Two changes need more than four files in the worst case: each is reported as the two
     months read around it, however far apart they are."""
-    asked, changes = bisected([OLD] * 5 + [THIRD] * 3 + [NEW] * 5)
+    asked, changes = bisected([OLD] * 5 + [BETWEEN] * 3 + [NEW] * 5)
     assert len(asked) == 4
     assert changes == [(4, 6), (6, 9)], "months 5, 7 and 8 were not read"
     asked, changes = bisected([OLD, NEW])
@@ -102,13 +104,13 @@ def test_the_bisection_names_a_third_form_and_the_months_it_left_open() -> None:
 # The forms of the files, which the samples hold.
 
 
-def test_the_samples_hold_three_forms() -> None:
+def test_the_samples_hold_four_forms() -> None:
     """Each sample of pages 35 to 37 has the form of its month; a file that names one
     attribute otherwise has a form not known, which the line spells out."""
     known = probe.known_forms()
-    assert list(known) == ["July 2010", "October 2014", "October 2026"]
-    assert probe.form_of(FIRST) == known["July 2010"]
-    assert len(set(known.values())) == 3
+    assert list(known) == ["July 2010", "April 2011", "October 2014", "October 2026"]
+    assert [probe.form_of(path) for path in (FIRST, SECOND, THIRD)] == list(known.values())[:3]
+    assert len(set(known.values())) == 4
     changed = (known["October 2014"] - {"sr35 item page1_notes"}) | {"sr35 item remarks"}
     assert probe.named(changed, known) == (
         "a form not known, nearest to October 2014's: it has ['sr35 item remarks'] and lacks "
@@ -120,7 +122,8 @@ def test_the_samples_hold_three_forms() -> None:
 # The run, answered from memory.
 
 LAST_OF_THE_FIRST_FORM = (2010, 11)
-LAST_OF_THE_SECOND_FORM = (2015, 2)
+LAST_OF_THE_SECOND_FORM = (2011, 4)
+LAST_OF_THE_THIRD_FORM = (2015, 2)
 
 
 def month_of(release: int) -> tuple[int, int]:
@@ -146,12 +149,14 @@ def content_of(release: int, name: str) -> bytes:
     if name.endswith(".xls"):
         return next((FIXTURES / "files" / "wasde_xls").glob("*.xls")).read_bytes()
     if release in {item.release for item in probe.PROBES}:
-        return SECOND.read_bytes()
+        return THIRD.read_bytes()
     month = month_of(release)
     if month <= LAST_OF_THE_FIRST_FORM:
         return FIRST.read_bytes()
     if month <= LAST_OF_THE_SECOND_FORM:
         return SECOND.read_bytes()
+    if month <= LAST_OF_THE_THIRD_FORM:
+        return THIRD.read_bytes()
     return latest_form()
 
 
@@ -216,11 +221,13 @@ def upstream(respx_mock: respx.MockRouter) -> Upstream:
     return Upstream(respx_mock)
 
 
-def test_a_run_finds_both_changes_and_keeps_every_answer(
+def test_a_run_finds_the_changes_and_keeps_every_answer(
     upstream: Upstream, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The whole run on an invented list: 35 requests at most, each file on disk with its line
-    of the manifest, the list's page and the three releases of November 2019 as fixtures."""
+    of the manifest, the list's page and the three releases of November 2019 as fixtures. Where
+    a form stands between the two ends, as the run of 2026-12-03 found one, each change is
+    named with the months that four files left unread."""
     assert probe.main(["--keep", str(tmp_path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == (
@@ -230,8 +237,11 @@ def test_a_run_finds_both_changes_and_keeps_every_answer(
     assert len(upstream.sent) <= probe.LIMIT
     assert upstream.sent[0] == f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=8"
     assert len(upstream.sent) == len(set(upstream.sent)), "nothing is sent twice"
-    assert "the form changes between 2010-11 and 2010-12" in lines[-2]
-    assert "the form changes between 2015-02 and 2015-03" in lines[-1]
+    assert lines[-3:] == [
+        "the form changes between 2010-11 and 2011-01, unread between them: 2010-12",
+        "the form changes between 2011-04 and 2011-07, unread between them: 2011-05, 2011-06",
+        "the form changes between 2015-02 and 2015-03",
+    ]
 
     manifest = (tmp_path / "manifest.tsv").read_text(encoding="utf-8").splitlines()
     assert len(manifest) == sum("/release-files/" in url for url in upstream.sent)
@@ -355,6 +365,45 @@ def test_a_page_without_both_ends_leaves_that_change_open(
     out = capsys.readouterr().out
     assert "page 8 of the list does not hold 2010-07 and 2011-07" in out
     assert "the form changes between 2015-02 and 2015-03" in out
+
+
+# What the run of 2026-12-03 recorded.
+
+
+def recorded_releases(wrapper: str, case: str) -> list[Release]:
+    """The releases of a recorded answer of ESMIS."""
+    answer = load_fixture(FIXTURES / wrapper / f"{case}.json").response
+    return list(ReleaseResults.model_validate_json(answer.body or "").results)
+
+
+def test_page_8_holds_each_month_of_the_first_span() -> None:
+    """Thirteen months from July 2010 on: December 2010 is its release of the 10th, since that
+    of the 15th carries a TXT alone."""
+    listed = recorded_releases("release_find_by_identifier", "wasde_page8")
+    span = probe.months_listed(listed, "2010-07", "2011-07")
+    assert [item.month for item in span] == [
+        *(f"2010-{month:02d}" for month in range(7, 13)),
+        *(f"2011-{month:02d}" for month in range(1, 8)),
+    ]
+    assert span[5] == probe.Probe(95654, "2010-12", "wasde-12-10-2010.xml")
+
+
+def test_the_three_releases_of_november_2019_differ_in_their_id_alone() -> None:
+    """One time and one set of names: only an id tells one of them."""
+    releases = [
+        release
+        for item in probe.RECORDED
+        for release in recorded_releases("release_find_by_id", str(item.release))
+    ]
+    assert [release.id for release in releases] == ["95545", "95546", "95544"]
+    assert {str(release.release_datetime) for release in releases} == {"2019-11-08 12:00:00+00:00"}
+    for release in releases:
+        assert sorted(file.name for file in release.release_files()) == [
+            "latest.pdf",
+            "latest.txt",
+            "latest.xls",
+            "latest.xml",
+        ]
 
 
 def test_kept_files_are_read_again_without_a_request(

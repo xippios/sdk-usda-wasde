@@ -8,11 +8,15 @@ layout names the release files it was written from, with their URLs, bytes and s
 the last paragraph of each note, a ``###`` section, names what it was observed in, a file
 of the release by its name, as the table ``What it was written from`` lists it, a sample or
 a recording by its path under ``tests/fixtures/``, a folder of samples, or a file of the
-snapshot by its path under ``docs/upstream/``, which the family check does not read.
+snapshot by its path under ``docs/upstream/``, which the family check does not read. The note
+on the older months lists the files whose forms the reader knows.
 """
 
 import re
+from itertools import pairwise
 from pathlib import Path
+
+from xippios.core.testing import load_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "docs" / "upstream"
@@ -23,6 +27,13 @@ SOURCE = re.compile(
     r"\| (?P<bytes>\d+) \| (?P<sha256>[0-9a-f]{64}) \|$",
     re.MULTILINE,
 )
+
+READ = re.compile(
+    r"^\| (?P<month>\d{4}-\d{2}) \| (?P<release>\d+) \| (?P<name>\S+\.xml) \| (?P<bytes>\d+) "
+    r"\| (?P<sha256>[0-9a-f]{64}) \| (?P<form>\w+ \d{4}) \| (?P<records>\d+) \|$",
+    re.MULTILINE,
+)
+"""A row of the note "Older and revised files": an XML read whole, its form and its records."""
 
 
 def text() -> str:
@@ -63,6 +74,48 @@ def test_the_layouts_name_the_release_files_they_were_written_from() -> None:
     files = written_from()
     assert sorted(files) == [f"wasde1026.{kind}" for kind in ("pdf", "txt", "xls", "xml")]
     assert all("/release-files/796099/" in url for url in files.values())
+
+
+def test_an_xml_of_every_year_from_2010_on_was_read_whole() -> None:
+    """The evidence that the reader knows the months since the first XML
+    (https://github.com/xippios/sdk-usda-wasde/issues/19): a file of each year, in the order
+    of the months, and between which two months read each form ends."""
+    rows = list(READ.finditer(text()))
+    months = [row["month"] for row in rows]
+    assert months == sorted(months)
+    assert {int(month[:4]) for month in months} == set(range(2010, 2027))
+    changes = [
+        (a["form"], a["month"], b["month"]) for a, b in pairwise(rows) if a["form"] != b["form"]
+    ]
+    assert changes == [
+        ("July 2010", "2010-07", "2010-08"),
+        ("April 2011", "2011-04", "2011-07"),
+        ("October 2014", "2015-07", "2015-08"),
+    ]
+    assert rows[-1]["form"] == "October 2026"
+
+
+def test_the_samples_of_older_months_are_cut_from_files_the_note_lists() -> None:
+    """By release, bytes and sha256, as the samples' own table gives them."""
+    listed = {(row["release"], row["bytes"], row["sha256"]) for row in READ.finditer(text())}
+    table = (ROOT / "tests" / "fixtures" / "files" / "README.md").read_text(encoding="utf-8")
+    cells = [[cell.strip() for cell in line.split("|")] for line in table.splitlines()]
+    samples = [tuple(row[i] for i in (2, 4, 5)) for row in cells if row[1:2] and "/20" in row[1]]
+    assert len(samples) == 4
+    assert set(samples) <= listed
+
+
+def test_august_2013_s_two_xml_files_are_one_file() -> None:
+    """The original and the file without a prefix, recorded on 2026-12-03, byte for byte."""
+    (original, plain) = [row for row in READ.finditer(text()) if row["month"] == "2013-08"]
+    assert (original["name"], plain["name"]) == (
+        "ORIGwasde-08-12-2013.xml",
+        "wasde-08-12-2013.xml",
+    )
+    fixtures = ROOT / "tests" / "fixtures" / "download_release_file"
+    recorded = load_fixture(fixtures / "wasde-08-12-2013_xml.json")
+    assert recorded.request.url.endswith("/wasde-08-12-2013.xml")
+    assert original["sha256"] == plain["sha256"] == recorded.response.sha256
 
 
 def test_every_note_ends_naming_what_it_was_observed_in() -> None:

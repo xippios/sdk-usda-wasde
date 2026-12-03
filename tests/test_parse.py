@@ -1,14 +1,15 @@
 """Parser tests on the XML samples of ``tests/fixtures/files/wasde_xml/`` (sdk-core ADR-0020).
 
 Each sample is a verbatim cut of a release's file that keeps whole pages
-(``tests/fixtures/files/README.md``): nine of October 2026's, and one each of July 2010's and
-October 2014's, the two older forms, whose names start with their month. The XLS sample is
+(``tests/fixtures/files/README.md``): nine of October 2026's, and four of older months, whose
+names start with their month, July 2010's, April 2011's and October 2014's of the three older
+forms and August 2013's, a revised month. The XLS sample is
 October 2026's workbook cut to six sheets. The tests assert the record's shape and the labels
 the file prints, never a size: the fields and their readings, where a commodity and a region
 come from, the fixed table of the layout against the block titles that
 ``docs/upstream/OBSERVED.md`` lists and against the XLS sample, the footnotes and their texts,
 the value with its number, the reliability records and their carried unit, that every value
-attribute of a sample, and nothing else, gives a record, and for the two older forms where
+attribute of a sample, and nothing else, gives a record, and for the three older forms where
 pages 35 to 37 state their title, month and notes. The refusals are tested on small XML texts
 written in the test or on a sample changed in it, never on a fixture file.
 """
@@ -56,7 +57,10 @@ VALUE_ATTRIBUTE = re.compile(
     rf"(?:m\d+_)?cell_value\d+|wb_value|(?:{'|'.join(STATISTICS | STATISTICS_2010)})\d*"
 )
 FIRST_FORM = "2010_07_sr18_sr35_sr36_sr37"
-SECOND_FORM = "2014_10_sr18_sr35_sr36_sr37"
+SECOND_FORM = "2011_04_sr35_sr36_sr37"
+THIRD_FORM = "2014_10_sr18_sr35_sr36_sr37"
+REVISED = "2013_08_sr37"
+"""Page 37 of August 2013's file without a prefix, of the third form."""
 PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
 """The sample that holds each of pages 12 to 15."""
 OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
@@ -71,10 +75,12 @@ def titled(case: str, table: str) -> list[WasdeRecord]:
     return [record for record in records(case) if record.table_label == table]
 
 
-def test_the_samples_are_the_eleven_cuts() -> None:
+def test_the_samples_are_the_thirteen_cuts() -> None:
     assert CASES == [
         FIRST_FORM,
         SECOND_FORM,
+        REVISED,
+        THIRD_FORM,
         "sr08_sr35_sr36",
         "sr09_sr16",
         "sr11_sr24",
@@ -465,6 +471,16 @@ def test_the_reliability_rows_give_one_record_per_statistic() -> None:
         ),
         (
             SECOND_FORM,
+            493,
+            "April 2011",
+            [
+                "Reliability of April Projections",
+                "Reliability of April Projections (Continued)",
+                "Reliability of United States April Projections 1/",
+            ],
+        ),
+        (
+            THIRD_FORM,
             534,
             "October 2014",
             [
@@ -474,12 +490,12 @@ def test_the_reliability_rows_give_one_record_per_statistic() -> None:
             ],
         ),
     ],
-    ids=["July 2010", "October 2014"],
+    ids=["July 2010", "April 2011", "October 2014"],
 )
 def test_an_older_form_s_reliability_pages_take_their_titles_from_their_first_item(
     case: str, number: int, month: str, titles: list[str]
 ) -> None:
-    """Until October 2014 a reliability page's ``<Report>`` holds its name alone, and its first
+    """Until July 2015 a reliability page's ``<Report>`` holds its name alone, and its first
     table the page's title, month and the table's title; the page's other tables take them."""
     reliability = [r for r in records(case) if r.statistic is not None]
     assert list(dict.fromkeys(r.table for r in reliability)) == titles
@@ -494,9 +510,9 @@ def test_an_older_form_s_reliability_pages_take_their_titles_from_their_first_it
 
 def test_an_older_form_s_notes_stand_on_the_records_of_their_page() -> None:
     """``page1_notes`` on page 35, ``footnote`` on page 36 and the last table's
-    ``sub_report_footer`` on page 37, as ``sub_report_footer`` states them from October 2015."""
+    ``sub_report_footer`` on page 37, as ``sub_report_footer`` states them from August 2015."""
     first, second, third = (
-        next(r for r in records(SECOND_FORM) if r.page_title == f"WASDE - 534 - {page}")
+        next(r for r in records(THIRD_FORM) if r.page_title == f"WASDE - 534 - {page}")
         for page in (35, 36, 37)
     )
     assert (first.footnotes[0].on, first.footnotes[0].mark) == ("table", None)
@@ -525,6 +541,37 @@ def test_the_first_form_s_statistics_are_read_under_their_own_names() -> None:
     ]
 
 
+def test_the_second_form_s_statistics_are_those_its_own_note_explains() -> None:
+    """April 2011's page 35 explains its columns with world wheat's production: "the final
+    estimate have averaged 2.1 million tons (0.4%) ranging from -6.8 to 6.5 million tons. The
+    April projection has been below the estimate 18 times and above 11 times"."""
+    reliability = records(SECOND_FORM)
+    assert {r.statistic for r in reliability} == STATISTICS_2010
+    note = reliability[0].footnotes[0].text or ""
+    assert "averaged 2.1 million tons (0.4%) ranging from -6.8 to 6.5 million tons" in note
+    assert "below the estimate 18 times and above 11 times" in note
+    wheat = reliability[:6]
+    assert {(r.commodity, r.region, r.attribute) for r in wheat} == {
+        ("WHEAT", "World", "Production")
+    }
+    assert {str(r.statistic): r.value for r in wheat} == {
+        "average_percent": "0.4",
+        "average_difference": "2.1",
+        "max_below": "-6.8",
+        "max_above": "6.5",
+        "below_final": "18",
+        "above_final": "11",
+    }
+
+
+def test_the_revised_file_of_august_2013_is_read() -> None:
+    """Release 95621's file without a prefix, beside ``ORIGwasde-08-12-2013.xml``."""
+    revised = records(REVISED)
+    assert {r.statistic for r in revised} == STATISTICS
+    assert {r.report_month for r in revised} == {"August 2013"}
+    assert {r.page_title for r in revised} == {"WASDE - 521 - 37"}
+
+
 def test_the_first_form_s_namespace_is_left_out() -> None:
     """July 2010 writes every element in the namespace ``wasde`` and names a page with
     ``name``; its page 18 reads as October 2014's does."""
@@ -534,7 +581,7 @@ def test_the_first_form_s_namespace_is_left_out() -> None:
             for r in records(case)
             if r.statistic is None
         }
-        for case in (FIRST_FORM, SECOND_FORM)
+        for case in (FIRST_FORM, THIRD_FORM)
     ]
     assert tables[0] == tables[1]
     ((table, *read),) = tables[0]
@@ -646,7 +693,7 @@ def changed(tmp_path: Path, old: str, new: str) -> Path:
     The file written here is an input of the test, not an answer from ESMIS.
     """
     path = tmp_path / "wasde.xml"
-    text = (SAMPLES / f"{SECOND_FORM}.xml").read_text(encoding="utf-8-sig")
+    text = (SAMPLES / f"{THIRD_FORM}.xml").read_text(encoding="utf-8-sig")
     assert old in text
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
     return path

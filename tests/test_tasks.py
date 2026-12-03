@@ -432,14 +432,16 @@ each value"). No sample holds those pages."""
 
 WHOLE_MONTHS = {
     "2020-10": (588, 525_895),
+    "2022-09": (588, 526_714),
     "2024-12": (588, 524_800),
     "2025-05": (588, 521_162),
 }
-"""``World Cotton Supply and Use`` in each file that ``docs/upstream/OBSERVED.md`` records as
-read whole ("Older and revised files"), by its records and their bytes as ``compact_bytes``
-counts them, measured offline on those files with the XLS sample's block titles, as
-``sample_tables`` reads the samples: the largest table of each month, of 34. The files are not
-committed, so the measure stands here as it was read."""
+"""``World Cotton Supply and Use`` in four of the files that ``docs/upstream/OBSERVED.md``
+records as read whole ("Older and revised files"), 2022-09's the largest of them all, by its
+records and their bytes as ``compact_bytes`` counts them, measured offline on those files with
+the XLS sample's block titles, as ``sample_tables`` reads the samples: the largest table of
+each month, of 34, and until December 2018 of 560 records. The files are not committed, so the
+measure stands here as it was read."""
 
 REGION_ROWS = 28
 """The records of one region in ``World Cotton Supply and Use``: 21 regions of 28 each in the
@@ -500,8 +502,8 @@ def test_get_data_s_cap_holds_the_longest_title_of_october_2026() -> None:
 
 @pytest.mark.parametrize("month", sorted(WHOLE_MONTHS))
 def test_get_data_s_cap_holds_the_largest_table_of_a_whole_month(month: str) -> None:
-    """The bytes: the measure the cap is set from, ``World Cotton Supply and Use`` in the three
-    months read whole, at most 525,895 bytes, which 655,360 bytes hold with its ``meta`` and
+    """The bytes: the measure the cap is held against, ``World Cotton Supply and Use`` in the
+    months read whole, at most 526,714 bytes, which 655,360 bytes hold with its ``meta`` and
     more than a fifth to spare (sdk-core ADR-0038, decision 4)."""
     cap = tasks.MCP_CAPS["get_data"]
     records, size = WHOLE_MONTHS[month]
