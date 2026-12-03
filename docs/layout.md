@@ -13,12 +13,12 @@ instead, named after the service, and this file says so (conventions §2).
 
 ```
 src/xippios/usda/wasde/
-  _client.py       the client of one request alone: no task sends through it, since every
-                   request of a task goes through xippios-usda-esmis's tasks (sdk-core
-                   ADR-0021), and scripts/cut_sample.py sends through it, by core's
-                   send_once, only the file's GET whose exchange it records as the download
-                   fixture; the package holds no errors.py, since it refuses with core's
-                   errors
+  _client.py       the client of the scripts' recorded requests alone: no task sends through
+                   it, since every request of a task goes through xippios-usda-esmis's tasks
+                   (sdk-core ADR-0021), and by core's send_once scripts/cut_sample.py sends
+                   through it the file's GET whose exchange it records as the download
+                   fixture, and scripts/probe_releases.py the answers that stay as fixtures;
+                   the package holds no errors.py, since it refuses with core's errors
   models.py        also Release, esmis's release projected; WasdeRecord with WasdeFootnote,
                    one value of a release's XML, complete in itself; WasdeTable,
                    WasdeCommodity and WasdeRegion, the rows of the three list tasks; and
@@ -32,21 +32,23 @@ src/xippios/usda/wasde/
                    pages 12 to 15, with xlrd; wasde_pdf.py, parse_wasde_pdf, the narrative
                    pages of a PDF, with pypdf
 scripts/
-  cut_sample.py    downloads one file of one release once (--format xml, xls or pdf) by
-                   xippios-usda-esmis's download_release_file, or by core's send_once where
-                   it records the download fixture, and writes its samples under
+  cut_sample.py    downloads one file of one release once (--format xml, xls or pdf, --name
+                   for one of several) by xippios-usda-esmis's download_release_file, or by
+                   core's send_once where it records the download fixture, or takes a file
+                   downloaded before (--file), and writes its samples under
                    tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, XLS sheets
                    copied cell by cell with xlwt, a PDF whole) and, if asked, that fixture
-  probe_releases.py  downloads one file of each of eight older and revised releases by
-                   xippios-usda-esmis's download_release_file, reads it with the readers and
-                   prints a line a file, the evidence of OBSERVED.md's note "Older and
-                   revised files"; --keep and --from read kept files again
+  probe_releases.py  one run of at most 38 requests: a page of WASDE's list, nine older and
+                   revised files, and by bisection the two months in which the form of the
+                   XML changes, at most four files each; it keeps every answer, records four
+                   as fixtures and prints a line a file, the evidence of OBSERVED.md's note
+                   "Older and revised files"; --from reads the kept files again
   compare_month.py  lays a month's XML beside its XLS, both downloaded before, and prints each
                    page's values, labels and notes compared, equal and different, the
                    evidence of OBSERVED.md's note "November 2026, cell by cell"; no request
 tests/
   fixtures/        esmis's answers under esmis's wrapper names: release_find_by_identifier/,
-                   WASDE's release pages 0 and 1, release_find_by_id/, and the XML, XLS and
+                   WASDE's release pages 0, 1 and 8, release_find_by_id/, and the XML, XLS and
                    PDF downloads under the task that sends them, download_release_file/
   fixtures/files/  wasde_xml/, wasde_xls/ and wasde_pdf/, the samples of each file kind
   test_parse.py    the XML reader on the samples: the record, its readings, where a
@@ -54,9 +56,10 @@ tests/
                    titles OBSERVED.md lists and against the XLS sample
   test_parse_xls.py, test_parse_pdf.py  the narrative readers on the XLS and PDF samples,
                    and their refusals on workbooks and PDFs written in the test
-  test_cut_sample.py  cut_sample.py's download and its fixture, offline
-  test_probe_releases.py  probe_releases.py's count of requests, its download and its
-                   reading of kept files, offline
+  test_cut_sample.py  cut_sample.py's download, its fixture and its cut of a file on disk,
+                   offline
+  test_probe_releases.py  probe_releases.py's limit, its bisection, its run answered from
+                   memory and its reading of kept files, offline
   test_compare_month.py  compare_month.py on the pages that the XML and XLS samples both
                    hold, and OBSERVED.md's table of what it printed
   test_refresh_upstream.py  the snapshot's declaration and its hooks, offline

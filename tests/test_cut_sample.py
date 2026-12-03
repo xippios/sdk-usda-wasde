@@ -17,6 +17,7 @@ from types import ModuleType
 
 import httpx
 import pytest
+import respx
 from xippios.core import sync
 from xippios.core.testing import ReplayFixture, fixture_text, load_fixture, sent_urls
 
@@ -30,6 +31,8 @@ SAMPLE = ROOT / "tests" / "fixtures" / "files" / "wasde_xml" / "sr08_sr35_sr36.x
 HEAD = b'<?xml version="1.0"?>\n<Report Name="wasde">\n'
 WHOLE = HEAD + b"  <sr08></sr08>\n  <sr09></sr09>\n</Report>\n"
 CUT = HEAD + b"  <sr08></sr08>\n</Report>\n"
+KEPT_URL = "https://esmis.nal.usda.gov/sites/default/release-files/1/wasde-10-10-2014.xml"
+FETCHED = "2026-11-27T07:53:28Z"
 
 
 def load_script() -> ModuleType:
@@ -112,7 +115,7 @@ def test_a_cut_downloads_through_esmis_s_download_task(replay_fixture: ReplayFix
     §2; sdk-core ADR-0021), and keeps no exchange."""
     release = replay_fixture("release_find_by_id", "796099")
     download = replay_fixture("download_release_file", "wasde1026_xml")
-    fetched = sync(script.fetch)(796099, "xml", record=False)
+    fetched = sync(script.fetch)(796099, "xml", None, record=False)
     assert fetched.url == URL
     assert fetched.content == SAMPLE.read_bytes(), "the recorded body, here the sample"
     assert fetched.response is None
@@ -129,12 +132,124 @@ def test_a_recording_reads_the_release_and_sends_its_file_once(
     fixture records (https://github.com/xippios/sdk-usda-wasde/issues/29)."""
     release = replay_fixture("release_find_by_id", "796099")
     download = replay_fixture("download_release_file", "wasde1026_xml")
-    fetched = sync(script.fetch)(796099, "xml", record=True)
+    fetched = sync(script.fetch)(796099, "xml", "wasde1026.xml", record=True)
     assert fetched.url == URL
     assert fetched.response is not None
     assert fetched.content == fetched.response.content == SAMPLE.read_bytes()
     assert fetched.response.request.headers["user-agent"] == _client.config.user_agent
     assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [URL])
+
+
+@pytest.mark.parametrize("record", [False, True])
+def test_a_file_is_chosen_by_its_name_and_never_by_its_format_alone(
+    replay_fixture: ReplayFixture, *, record: bool
+) -> None:
+    """A release may list several files of a format, as August 2013's does, so a run names
+    the one it reads, and a name that the release lacks is refused with the files it has,
+    after the release was read and before a file is requested."""
+    release = replay_fixture("release_find_by_id", "796099")
+    with pytest.raises(SystemExit, match=r"ORIGwasde1026\.xml.*wasde1026\.xml"):
+        sync(script.fetch)(796099, "xml", "ORIGwasde1026.xml", record=record)
+    assert sent_urls(release) == [RELEASE]
+
+
+def kept_file(directory: Path, content: bytes = WHOLE) -> list[str]:
+    """The arguments that name a file downloaded before: its path, URL, time and sha256.
+
+    The file written here is an input of the test, not an answer from ESMIS.
+    """
+    path = directory / "kept.xml"
+    path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    return ["--file", str(path), "--url", KEPT_URL, "--fetched", FETCHED, "--sha256", digest]
+
+
+def test_a_file_on_disk_is_cut_without_a_request(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The sample is named after its month and its pages, and its row gives the URL, the
+    sha256 and the time that were recorded when the file was downloaded."""
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    kept = kept_file(tmp_path)
+    argv = ["--release", "95607", *kept, "--keep", "sr08", "--prefix", "2014_10"]
+    assert script.main(argv) == 0
+    assert (tmp_path / "files" / "wasde_xml" / "2014_10_sr08.xml").read_bytes() == CUT
+    digest = hashlib.sha256(WHOLE).hexdigest()
+    assert capsys.readouterr().out == (
+        f"| `wasde_xml/2014_10_sr08.xml` | 95607 | {KEPT_URL} | {len(WHOLE)} | {digest} | sr08 "
+        f"| {FETCHED} |\n"
+    )
+    assert respx_mock.calls.call_count == 0
+
+
+def test_a_file_on_disk_that_is_not_the_recorded_one_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    kept = kept_file(tmp_path)
+    (tmp_path / "kept.xml").write_bytes(CUT)
+    with pytest.raises(SystemExit, match="nothing written"):
+        script.main(["--release", "95607", *kept, "--keep", "sr08"])
+    assert not (tmp_path / "files").exists()
+
+
+@pytest.mark.parametrize(
+    ("leave_out", "add"),
+    [
+        (["--url", KEPT_URL], []),
+        (["--fetched", FETCHED], []),
+        (["--sha256"], []),
+        ([], ["--fixture", "sr08"]),
+        ([], ["--name", "wasde-10-10-2014.xml"]),
+    ],
+    ids=["no url", "no time", "no sha256", "a fixture", "a name"],
+)
+def test_a_file_on_disk_needs_its_provenance_and_records_no_exchange(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    leave_out: list[str],
+    add: list[str],
+) -> None:
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    kept = kept_file(tmp_path)
+    if leave_out:
+        position = kept.index(leave_out[0])
+        del kept[position : position + 2]
+    with pytest.raises(SystemExit) as caught:
+        script.main(["--release", "95607", *kept, "--keep", "sr08", *add])
+    assert caught.value.code == 2, "argparse refuses the arguments"
+    assert "--file" in capsys.readouterr().err
+    assert not (tmp_path / "files").exists()
+
+
+def test_a_cut_of_the_first_form_keeps_its_root_as_printed() -> None:
+    """July 2010's file writes its root in a namespace and its name as ``name``.
+
+    The text cut here is an input of the test, not an answer from ESMIS.
+    """
+    head = b'<?xml version="1.0"?>\n<Report xsi:schemaLocation="u" name="wasde" xmlns:xsi="x">'
+    content = head + b'\n  <sr08><Report name="sr08" /></sr08>\n  <sr09></sr09>\n</Report>'
+    sample = script.cut(content, ["sr09"])
+    assert sample.content == head + b"\n  <sr09></sr09>\n</Report>"
+
+
+def test_a_downloaded_file_is_saved_whole_before_it_is_cut(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replay_fixture: ReplayFixture
+) -> None:
+    """A run sends its file's request once, so the file is on disk before a cut can fail."""
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    replay_fixture("release_find_by_id", "796099")
+    replay_fixture("download_release_file", "wasde1026_xml")
+    saved = tmp_path / "saved" / "wasde1026.xml"
+    argv = ["--release", "796099", "--keep", "sr99", "--save", str(saved)]
+    with pytest.raises(SystemExit, match="the file holds no page"):
+        script.main(argv)
+    assert saved.read_bytes() == SAMPLE.read_bytes()
+    assert not (tmp_path / "files").exists()
 
 
 def test_the_script_imports_nothing_private_of_its_dependency() -> None:

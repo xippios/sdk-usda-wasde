@@ -17,7 +17,6 @@ ISSUE = re.compile(r"https://github\.com/xippios/sdk-usda-wasde/issues/(\d+)")
 LEFT_OUT = {
     16: "a release or a file of a month that the caller names",
     17: "the XLS's page sheets, which print the unit of each row",
-    19: "the XML of the older layouts, which the reader refuses after its download",
     20: "the revision of August 2013, which the month's first XML file is not",
     30: "WAOB's archive of report data on www.usda.gov",
     31: "the TXT tables of the releases before July 2010",
@@ -66,9 +65,8 @@ def test_each_choice_left_out_cites_its_public_issue() -> None:
 
 
 def test_the_scope_names_every_choice_left_out() -> None:
-    """The list cites the seven issues of ``LEFT_OUT`` and no other: the TXT tables before
-    July 2010, the XML of the older layouts, the XLS's page sheets, a release or a file that
-    the caller names, August 2013's revision, the archive of report data and WAOB's release
-    dates."""
+    """The list cites the six issues of ``LEFT_OUT`` and no other: the TXT tables before July
+    2010, the XLS's page sheets, a release or a file that the caller names, August 2013's
+    revision, the archive of report data and WAOB's release dates."""
     cited = {int(number) for item in left_out() for number in ISSUE.findall(item)}
     assert sorted(cited) == sorted(LEFT_OUT)

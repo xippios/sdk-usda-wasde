@@ -87,7 +87,7 @@ from xippios.usda.wasde.models import (
 )
 from xippios.usda.wasde.parse.wasde_pdf import parse_wasde_pdf
 from xippios.usda.wasde.parse.wasde_xls import parse_wasde_xls, read_block_titles
-from xippios.usda.wasde.parse.wasde_xml import parse_wasde_xml
+from xippios.usda.wasde.parse.wasde_xml import PAGES, parse_wasde_xml
 
 __all__ = [
     "get_data",
@@ -105,11 +105,11 @@ BULK_TASKS: frozenset[str] = frozenset()
 # MCP_CAPS, only where a tool needs a result cap of its own (conventions §8, sdk-core
 # ADR-0038). get_data's holds every table of a month whole, which an agent reads as one
 # (ADR-0038, decision 4), by the maintainer's decision on the review of the cap: measured on
-# the three files that docs/upstream/OBSERVED.md records as read whole, 2020-10, 2024-12 and
-# 2025-05, the largest and the longest of their 34 tables is World Cotton Supply and Use,
-# pages 26 and 27 under one title, 588 records of at most 525,895 bytes, so 640 rows, room
-# for one more region of 28 records, and 655,360 bytes, ten times the default and more than
-# a fifth above that, hold it; the nine samples' largest, page 35's, is 333,403 bytes
+# the files of 2010 to 2026 that docs/upstream/OBSERVED.md records as read whole, the largest
+# and the longest of their 34 tables is World Cotton Supply and Use, pages 26 and 27 under one
+# title, 588 records of at most 526,714 bytes, September 2022's, so 640 rows, room for one
+# more region of 28 records, and 655,360 bytes, ten times the default and more than a fifth
+# above that, hold it; the nine samples' largest, page 35's, is 333,403 bytes
 # (tests/test_tasks.py). An answer may pass 500,000 bytes. It is unpaged: a continuation
 # would run the task again and download the month's file again (sdk-core ADR-0061,
 # decision 9). Its note names the filters and the tools that list them (ADR-0038, decisions
@@ -305,9 +305,10 @@ async def _read(
     """The records of the month's XML, the XLS's block titles read where ``needs_xls`` asks.
 
     The release is the month's latest that carries an XML file. Its XML is downloaded into a
-    temporary directory and parsed, its records of pages 12 to 15 taking their commodity from
-    the fixed table of the layout; where ``needs_xls`` asks it of those records and the
-    release has an XLS, the XLS is downloaded and the XML read again with its block titles.
+    temporary directory and parsed, refused unless it holds pages 8 to 37 (``PAGES``), its
+    records of pages 12 to 15 taking their commodity from the fixed table of the layout;
+    where ``needs_xls`` asks it of those records and the release has an XLS, the XLS is
+    downloaded and the XML read again with its block titles.
     An XLS that cannot be read, its download refused, its workbook one xlrd cannot read or
     its sheets giving no page as many titles as tables, leaves the layout's. The answer names
     ``xls_url`` where a record reads its commodity from the XLS, and else none. The directory
@@ -330,7 +331,7 @@ async def _read(
         downloaded = await esmis.download_release_file_async(
             int(release.id), format="xml", dest=xml
         )
-        records = _parsed(downloaded, release, lambda: parse_wasde_xml(xml))
+        records = _parsed(downloaded, release, lambda: parse_wasde_xml(xml, pages=PAGES))
         if needs_xls(records) and "xls" in {file.format for file in release.files}:
             xls = Path(directory) / "release.xls"
             try:
@@ -342,7 +343,9 @@ async def _read(
                 titles = {}
             if titles:
                 records = _parsed(
-                    downloaded, release, lambda: parse_wasde_xml(xml, block_titles=titles)
+                    downloaded,
+                    release,
+                    lambda: parse_wasde_xml(xml, block_titles=titles, pages=PAGES),
                 )
                 if any(record.commodity_source == "xls" for record in records):
                     xls_url = str(workbook.meta.request["url"])
@@ -400,9 +403,8 @@ async def get_data_async(
     Args:
         year: The report's year, e.g. ``2026``.
         month: The report's month, 1 to 12, e.g. ``10``. A month before July 2010 raises
-            ``InvalidRequestError``, and a file of a layout that the reader does not know
-            raises ``ValidationError`` after its download, naming the file
-            (https://github.com/xippios/sdk-usda-wasde/issues/19).
+            ``InvalidRequestError``, and a file of a form that the reader does not know
+            raises ``ValidationError`` after its download, naming the file.
         commodity: Keep the records whose ``commodity_label`` is this, e.g. ``"CORN"``
             (page 12, U.S.), ``"Corn"`` (world pages), ``"Total Grains"``;
             ``list_commodities`` lists them.
@@ -450,9 +452,8 @@ async def list_tables_async(
     Args:
         year: The report's year, e.g. ``2026``.
         month: The report's month, 1 to 12, e.g. ``10``. A month before July 2010 raises
-            ``InvalidRequestError``, and a file of a layout that the reader does not know
-            raises ``ValidationError`` after its download, naming the file
-            (https://github.com/xippios/sdk-usda-wasde/issues/19).
+            ``InvalidRequestError``, and a file of a form that the reader does not know
+            raises ``ValidationError`` after its download, naming the file.
         search: Keep the rows where this text occurs, ignoring case, in the title as
             printed or as read, e.g. ``"wheat"``, ``"reliability"``; ``None`` (the
             default) keeps every row.
@@ -491,9 +492,8 @@ async def list_commodities_async(
     Args:
         year: The report's year, e.g. ``2026``.
         month: The report's month, 1 to 12, e.g. ``10``. A month before July 2010 raises
-            ``InvalidRequestError``, and a file of a layout that the reader does not know
-            raises ``ValidationError`` after its download, naming the file
-            (https://github.com/xippios/sdk-usda-wasde/issues/19).
+            ``InvalidRequestError``, and a file of a form that the reader does not know
+            raises ``ValidationError`` after its download, naming the file.
         search: Keep the rows where this text occurs, ignoring case, in the commodity as
             printed or as read or in one of its tables, e.g. ``"rice"``, ``"soybean"``;
             ``None`` (the default) keeps every row.
@@ -541,9 +541,8 @@ async def list_regions_async(
     Args:
         year: The report's year, e.g. ``2026``.
         month: The report's month, 1 to 12, e.g. ``10``. A month before July 2010 raises
-            ``InvalidRequestError``, and a file of a layout that the reader does not know
-            raises ``ValidationError`` after its download, naming the file
-            (https://github.com/xippios/sdk-usda-wasde/issues/19).
+            ``InvalidRequestError``, and a file of a form that the reader does not know
+            raises ``ValidationError`` after its download, naming the file.
         search: Keep the rows where this text occurs, ignoring case, in the region as
             printed or as read or in one of its tables, e.g. ``"china"``, ``"european
             union"``; ``None`` (the default) keeps every row.

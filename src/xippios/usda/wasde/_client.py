@@ -3,12 +3,13 @@
 No task sends through it: every request a task makes goes through ``xippios-usda-esmis``'s
 tasks (conventions §2; sdk-core ADR-0021), whose client keeps ESMIS's pace and keeps its
 answers in core's response cache for 300 seconds, and so do the scripts that fetch a
-release's file, but for one request; the snapshot's two pages of ESMIS's host go through
-the client that core's refresh frame builds (``scripts/refresh_upstream.py``; conventions
-§3). It stays for that one request, the file's GET that ``scripts/cut_sample.py`` sends by
-core's ``send_once`` where it records the download's fixture: core's recorder sends
-through the source's own client and returns the exchange, which esmis's
-``download_release_file`` writes to a file and returns none of, and a script imports
+release's file, but for the requests they record; the snapshot's two pages of ESMIS's host
+go through the client that core's refresh frame builds (``scripts/refresh_upstream.py``;
+conventions §3). It stays for those requests, which the scripts send by core's
+``send_once``: the file's GET where ``scripts/cut_sample.py`` records the download's
+fixture, and the page of WASDE's list and the three releases whose answers
+``scripts/probe_releases.py`` records. Core's recorder sends through the source's own client
+and returns the exchange, which no task of xippios-usda-esmis does, and a script imports
 nothing private of its dependency (https://github.com/xippios/sdk-usda-wasde/issues/29).
 It reaches ESMIS at ESMIS's pace and keeps no cache, since ``send_once`` never reads one.
 ``SOURCE`` names this package in every ``ResultMeta``, and ``ENV_VARS`` beside it the

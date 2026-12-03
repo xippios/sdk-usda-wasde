@@ -1,0 +1,1315 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Report xsi:schemaLocation="http://www.usda.gov/oce/commodity/wasde/WASDE-Schema.xsd" name="wasde" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="wasde">
+  <sr18>
+    <Report name="sr18" Report_Month="July 2010" page_title="WASDE - 484 - 18" sub_report_title="World Wheat Supply and Use  1/" sub_report_subtitle="(Million Metric Tons)" sub_report_footer="1/ Aggregate of local marketing years.  2/ Total foreign and world use adjusted to reflect the differences in world imports and exports.  3/ World imports and exports may not balance due to differences in marketing years, grain in transit, and reporting discrepancies in some countries. 4/ Argentina, Australia, Canada, and the EU-27. 5/ Trade excludes intra-trade. 6/ Brazil, China, Japan, Mexico, N. Africa, Pakistan, selected Middle East, and Southeast Asia. 7/ Lebanon, Iraq, Iran, Israel, Jordan, Kuwait, Saudi Arabia, Yemen, United Arab Emirates, and Oman. 8/ Algeria, Egypt, Libya, Morocco, and Tunisia. 9/ Indonesia, Malaysia, Philippines, Thailand, and Vietnam. ">
+      <matrix1 region_header1="2008/09">
+        <m1_region_group_Collection>
+          <m1_region_group region1="World  3/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="124.42" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="683.26" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="136.86" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="118.43" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="642.52" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="143.42" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="165.16" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="United States">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="8.32" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="68.02" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="3.46" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="6.95" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="34.29" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="27.64" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="17.87" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="Total Foreign">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="116.09" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="615.25" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="133.40" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="111.48" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="608.23" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="115.78" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="147.29" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="    Major Exporters  4/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="22.75" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="211.25" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="8.26" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="68.07" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="147.70" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="65.64" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="28.91" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Argentina">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="2.35" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="10.10" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.03" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="0.03" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="5.33" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="6.77" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="0.39" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Australia">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="3.65" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="21.42" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.11" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="3.75" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="6.85" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="14.75" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="3.59" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Canada">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="4.41" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="28.61" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.38" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="3.30" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="8.03" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="18.81" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="6.56" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        EU-27  5/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="12.34" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="151.11" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="7.74" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="61.00" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="127.50" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="25.32" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="18.38" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="    Major Importers  6/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="63.35" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="171.94" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="74.39" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="14.97" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="231.35" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="6.44" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="71.89" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Brazil">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="0.34" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="5.88" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="6.40" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="0.20" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="10.70" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="0.40" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="1.53" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        China">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="38.96" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="112.46" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.48" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="8.00" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="105.50" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="0.72" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="45.69" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Sel. Mideast  7/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="6.53" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="13.40" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="20.45" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="1.85" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="31.10" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="0.87" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="8.41" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        N. Africa  8/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="9.48" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="14.35" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="23.48" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="2.70" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="37.56" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="0.25" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="9.50" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Pakistan">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="3.48" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="20.96" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="3.13" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="0.40" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="22.80" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="2.10" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="2.66" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        Southeast Asia  9/">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="2.66" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="0.00" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="11.96" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="1.32" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="11.74" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="0.42" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="2.46" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="    Selected Other">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="0.00" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        India">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="5.80" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="78.57" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.01" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="0.10" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="70.92" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="0.02" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="13.43" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="        FSU-12">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="12.43" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="115.46" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="6.54" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="24.65" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="76.42" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="37.76" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="20.25" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="            Russia">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="3.87" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="63.70" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.20" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="16.20" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="38.90" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="18.39" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="10.48" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="            Kazakhstan">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="2.45" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="12.55" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.11" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="2.70" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="7.53" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="5.70" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="1.88" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+          <m1_region_group region1="            Ukraine">
+            <m1_attribute_group_Collection>
+              <m1_attribute_group attribute1="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value1="2.07" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Production">
+                <Cell cell_value1="25.90" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Imports">
+                <Cell cell_value1="0.07" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value1="2.90" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value1="11.90" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Exports">
+                <Cell cell_value1="13.04" />
+              </m1_attribute_group>
+              <m1_attribute_group attribute1="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value1="3.11" />
+              </m1_attribute_group>
+            </m1_attribute_group_Collection>
+          </m1_region_group>
+        </m1_region_group_Collection>
+      </matrix1>
+      <matrix2 region_header2="2009/10">
+        <m2_region_group_Collection>
+          <m2_region_group region2="World  3/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="165.16" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="679.85" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="127.91" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="118.08" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="651.99" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="128.83" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="193.02" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="United States">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="17.87" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="60.31" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="3.13" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="4.32" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="31.28" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="23.54" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="26.49" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="Total Foreign">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="147.29" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="619.54" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="124.78" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="113.76" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="620.71" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="105.29" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="166.53" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="    Major Exporters  4/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="28.91" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="196.80" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="6.01" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="65.73" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="146.13" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="58.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="27.58" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Argentina">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="0.39" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="9.60" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.01" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="0.03" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="4.93" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="4.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="1.07" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Australia">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="3.59" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="22.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.10" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="4.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="7.10" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="14.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="4.59" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Canada">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="6.56" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="26.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.40" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="3.70" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="8.60" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="18.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="6.36" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        EU-27  5/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="18.38" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="138.20" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="5.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="58.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="125.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="21.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="15.57" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="    Major Importers  6/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="71.89" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="184.02" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="66.35" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="15.44" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="234.10" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="5.33" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="82.83" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Brazil">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="1.53" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="4.94" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="6.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="0.20" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="10.80" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="1.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="0.67" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        China">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="45.69" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="115.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="1.30" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="8.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="105.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="0.85" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="56.14" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Sel. Mideast  7/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="8.41" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="14.84" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="17.35" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="1.70" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="31.64" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="0.74" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="8.22" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        N. Africa  8/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="9.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="20.23" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="19.85" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="2.95" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="38.98" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="0.24" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="10.38" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Pakistan">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="2.66" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="24.03" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.20" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="0.40" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="23.20" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="0.30" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="3.40" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        Southeast Asia  9/">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="2.46" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="0.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="12.75" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="1.64" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="12.44" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="0.41" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="2.37" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="    Selected Other">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="0.00" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        India">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="13.43" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="80.68" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.30" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="0.10" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="78.21" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="0.10" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="16.10" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="        FSU-12">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="20.25" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="113.78" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="5.55" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="27.73" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="80.76" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="35.05" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="23.77" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="            Russia">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="10.48" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="61.70" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.15" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="19.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="42.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="17.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="12.83" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="            Kazakhstan">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="1.88" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="17.00" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.08" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="2.70" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="7.55" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="7.50" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="3.91" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+          <m2_region_group region2="            Ukraine">
+            <m2_attribute_group_Collection>
+              <m2_attribute_group attribute2="Beginning&#xD;&#xA;Stocks">
+                <Cell cell_value2="3.11" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Production">
+                <Cell cell_value2="20.90" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Imports">
+                <Cell cell_value2="0.05" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Feed 2/">
+                <Cell cell_value2="3.30" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Domestic&#xD;&#xA;Total 2/">
+                <Cell cell_value2="12.60" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Exports">
+                <Cell cell_value2="9.20" />
+              </m2_attribute_group>
+              <m2_attribute_group attribute2="Ending&#xD;&#xA;Stocks">
+                <Cell cell_value2="2.26" />
+              </m2_attribute_group>
+            </m2_attribute_group_Collection>
+          </m2_region_group>
+        </m2_region_group_Collection>
+      </matrix2>
+    </Report>
+  </sr18>
+  <sr35>
+    <Report name="sr35">
+      <table1 ReportDate="July 2010" sub_report_header="WASDE - 484 - 35" page1_notes=" Note: Tables on pages 35-37 present a 29-year record of the differences between the July projection and the final estimate. Using world wheat production as an  example, changes between the July projection and the final estimate have averaged 13.8 million tons (2.5%) ranging from -34.6 to 23.7 million tons. The  July projection has been below the estimate 17 times and above 12 times. " sub_report_title="Reliability of July Projections" sub_report_subtitle="Differences between projected &amp; final estimate, 1981/82-2009/10 1/">
+        <commodity_group_Collection>
+          <commodity_group commodity="WHEAT" commodity_attribute2="Percent">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="2.5" average_difference="13.8" max_below="-34.6" max_above="23.7" below_final="17" above_final="12" />
+                  <region_group region="U.S." average_percent="2.8" average_difference="1.7" max_below="-6.2" max_above="5.4" below_final="13" above_final="16" />
+                  <region_group region="Foreign" average_percent="2.7" average_difference="13.2" max_below="-32.0" max_above="21.1" below_final="18" above_final="11" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Exports">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="4.7" average_difference="5.5" max_below="-14.5" max_above="11.3" below_final="18" above_final="11" />
+                  <region_group region="U.S." average_percent="8.0" average_difference="2.6" max_below="-10.0" max_above="7.8" below_final="18" above_final="11" />
+                  <region_group region="Foreign" average_percent="5.3" average_difference="4.6" max_below="-11.5" max_above="7.1" below_final="19" above_final="10" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Domestic Use">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="1.6" average_difference="8.9" max_below="-25.7" max_above="17.4" below_final="18" above_final="11" />
+                  <region_group region="U.S." average_percent="6.1" average_difference="1.9" max_below="-5.0" max_above="4.4" below_final="12" above_final="17" />
+                  <region_group region="Foreign" average_percent="1.6" average_difference="8.2" max_below="-22.4" max_above="15.9" below_final="20" above_final="9" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Ending Stocks">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="9.3" average_difference="12.5" max_below="-35.3" max_above="27.0" below_final="19" above_final="10" />
+                  <region_group region="U.S." average_percent="15.3" average_difference="3.3" max_below="-10.2" max_above="13.9" below_final="15" above_final="14" />
+                  <region_group region="Foreign" average_percent="9.7" average_difference="10.5" max_below="-31.7" max_above="13.8" below_final="19" above_final="10" />
+                </region_group_Collection>
+              </attribute_group>
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity="COARSE GRAINS 2/" commodity_attribute2="">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="2.4" average_difference="20.8" max_below="-68.4" max_above="53.6" below_final="16" above_final="13" />
+                  <region_group region="U.S." average_percent="6.7" average_difference="15.2" max_below="-32.6" max_above="57.7" below_final="14" above_final="15" />
+                  <region_group region="Foreign" average_percent="2.0" average_difference="12.3" max_below="-37.9" max_above="28.2" below_final="14" above_final="15" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Exports">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="6.5" average_difference="6.9" max_below="-18.2" max_above="17.8" below_final="19" above_final="10" />
+                  <region_group region="U.S." average_percent="14.2" average_difference="7.6" max_below="-20.9" max_above="15.0" below_final="11" above_final="18" />
+                  <region_group region="Foreign" average_percent="12.8" average_difference="6.7" max_below="-19.7" max_above="14.2" below_final="18" above_final="11" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Domestic Use">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="1.4" average_difference="12.1" max_below="-23.9" max_above="26.7" below_final="15" above_final="14" />
+                  <region_group region="U.S." average_percent="3.7" average_difference="7.1" max_below="-16.1" max_above="22.2" below_final="19" above_final="10" />
+                  <region_group region="Foreign" average_percent="1.5" average_difference="9.7" max_below="-15.3" max_above="30.5" below_final="15" above_final="14" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Ending Stocks">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="13.9" average_difference="19.1" max_below="-60.2" max_above="41.0" below_final="18" above_final="11" />
+                  <region_group region="U.S." average_percent="29.0" average_difference="14.2" max_below="-50.5" max_above="39.5" below_final="12" above_final="17" />
+                  <region_group region="Foreign" average_percent="12.4" average_difference="11.0" max_below="-29.2" max_above="9.9" below_final="21" above_final="8" />
+                </region_group_Collection>
+              </attribute_group>
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity="RICE, milled" commodity_attribute2="">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="2.1" average_difference="7.4" max_below="-24.0" max_above="14.2" below_final="19" above_final="10" />
+                  <region_group region="U.S." average_percent="3.9" average_difference="0.2" max_below="-0.6" max_above="0.4" below_final="16" above_final="11" />
+                  <region_group region="Foreign" average_percent="2.1" average_difference="7.4" max_below="-24.3" max_above="14.3" below_final="19" above_final="10" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Exports">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="7.3" average_difference="1.5" max_below="-6.7" max_above="0.9" below_final="20" above_final="9" />
+                  <region_group region="U.S." average_percent="8.0" average_difference="0.2" max_below="-1.0" max_above="0.7" below_final="15" above_final="12" />
+                  <region_group region="Foreign" average_percent="8.1" average_difference="1.4" max_below="-6.5" max_above="0.7" below_final="20" above_final="9" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Domestic Use">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="1.5" average_difference="5.2" max_below="-22.4" max_above="22.9" below_final="19" above_final="10" />
+                  <region_group region="U.S." average_percent="6.6" average_difference="0.2" max_below="-0.4" max_above="0.5" below_final="12" above_final="17" />
+                  <region_group region="Foreign" average_percent="1.5" average_difference="5.2" max_below="-22.9" max_above="22.8" below_final="19" above_final="10" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Ending Stocks">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="10.6" average_difference="5.1" max_below="-15.6" max_above="8.0" below_final="22" above_final="7" />
+                  <region_group region="U.S." average_percent="23.3" average_difference="0.3" max_below="-0.6" max_above="1.0" below_final="18" above_final="10" />
+                  <region_group region="Foreign" average_percent="11.3" average_difference="5.1" max_below="-16.5" max_above="8.4" below_final="22" above_final="7" />
+                </region_group_Collection>
+              </attribute_group>
+            </attribute_group_Collection>
+          </commodity_group>
+        </commodity_group_Collection>
+      </table1>
+    </Report>
+  </sr35>
+  <sr36>
+    <Report name="sr36">
+      <table1 m1_ReportDate="July 2010" sub_report_header="WASDE - 484 - 36" sub_report_title="Reliability of July Projections (Continued)" sub_report_subtitle="Differences between projected &amp; final estimate, 1981/82-2009/10 1/" footnote="&#xD;&#xA;1/ Final estimate for 1981/82-2008/09 is defined as the first November estimate&#xD;&#xA;following the marketing year, and for 2009/10 last month's estimate.   2/&#xD;&#xA;Includes corn, sorghum, barley, oats, rye, millet, and mixed grain. &#xD;&#xA;">
+        <commodity_group_Collection>
+          <commodity_group commodity="SOYBEANS" textbox41="Percent" commodity_label="Million Metric Tons">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="4.2" average_difference="6.5" max_below="-15.5" max_above="26.9" below_final="13" above_final="16" />
+                  <region_group region="U.S." average_percent="5.6" average_difference="3.6" max_below="-9.8" max_above="11.7" below_final="15" above_final="14" />
+                  <region_group region="Foreign" average_percent="6.9" average_difference="6.0" max_below="-12.8" max_above="25.8" below_final="15" above_final="14" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Exports">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="6.8" average_difference="3.0" max_below="-10.7" max_above="8.5" below_final="17" above_final="12" />
+                  <region_group region="U.S." average_percent="11.1" average_difference="2.6" max_below="-6.8" max_above="6.2" below_final="17" above_final="12" />
+                  <region_group region="Foreign" average_percent="17.0" average_difference="2.6" max_below="-9.9" max_above="10.5" below_final="15" above_final="14" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Domestic Use">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="3.5" average_difference="5.0" max_below="-9.9" max_above="16.1" below_final="18" above_final="11" />
+                  <region_group region="U.S." average_percent="4.6" average_difference="1.9" max_below="-4.5" max_above="4.9" below_final="18" above_final="11" />
+                  <region_group region="Foreign" average_percent="4.0" average_difference="4.1" max_below="-8.9" max_above="11.2" below_final="17" above_final="12" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Ending Stocks">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="12.5" average_difference="3.3" max_below="-13.6" max_above="7.0" below_final="19" above_final="10" />
+                  <region_group region="U.S." average_percent="40.1" average_difference="2.7" max_below="-6.5" max_above="8.2" below_final="10" above_final="19" />
+                  <region_group region="Foreign" average_percent="17.5" average_difference="3.7" max_below="-15.4" max_above="6.2" below_final="19" above_final="10" />
+                </region_group_Collection>
+              </attribute_group>
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity="COTTON" textbox41="" commodity_label="Million 480-Pound Bales">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="4.2" average_difference="3.8" max_below="-14.9" max_above="10.3" below_final="18" above_final="11" />
+                  <region_group region="U.S." average_percent="9.1" average_difference="1.5" max_below="-5.3" max_above="3.6" below_final="18" above_final="11" />
+                  <region_group region="Foreign" average_percent="4.0" average_difference="3.0" max_below="-12.1" max_above="10.5" below_final="15" above_final="13" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Exports">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="7.3" average_difference="2.1" max_below="-7.3" max_above="11.6" below_final="15" above_final="14" />
+                  <region_group region="U.S." average_percent="18.2" average_difference="1.3" max_below="-3.5" max_above="3.6" below_final="18" above_final="11" />
+                  <region_group region="Foreign" average_percent="8.7" average_difference="1.6" max_below="-3.7" max_above="9.8" below_final="12" above_final="17" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Domestic Use">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="3.1" average_difference="2.9" max_below="-7.9" max_above="15.4" below_final="14" above_final="15" />
+                  <region_group region="U.S." average_percent="7.7" average_difference="0.6" max_below="-1.4" max_above="1.3" below_final="15" above_final="13" />
+                  <region_group region="Foreign" average_percent="3.2" average_difference="2.8" max_below="-7.4" max_above="14.6" below_final="14" above_final="15" />
+                </region_group_Collection>
+              </attribute_group>
+              <attribute_group attribute="Ending Stocks">
+                <region_group_Collection>
+                  <region_group region="World" average_percent="14.5" average_difference="5.7" max_below="-14.3" max_above="15.3" below_final="20" above_final="9" />
+                  <region_group region="U.S." average_percent="34.7" average_difference="1.7" max_below="-4.9" max_above="2.7" below_final="14" above_final="15" />
+                  <region_group region="Foreign" average_percent="13.7" average_difference="4.6" max_below="-13.9" max_above="12.9" below_final="21" above_final="8" />
+                </region_group_Collection>
+              </attribute_group>
+            </attribute_group_Collection>
+          </commodity_group>
+        </commodity_group_Collection>
+      </table1>
+    </Report>
+  </sr36>
+  <sr37>
+    <Report name="sr37">
+      <table1 Textbox1="July 2010" sub_report_header="WASDE - 484 - 37" sub_report_title="Reliability of United States July Projections 1/" sub_report_subtitle="Differences between projected &amp; final estimate, 1981/82-2009/10 2/">
+        <commodity_group_Collection>
+          <commodity_group commodity1="CORN" textbox4="Percent" commodity_label="Million Bushels">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production" average_percent1="7.2" average_difference1="546" max_below1="-1,172" max_above1="2,034" below_final1="17" above_final1="12" />
+              <attribute_group attribute="Exports" average_percent1="15.0" average_difference1="274" max_below1="-775" max_above1="546" below_final1="11" above_final1="16" />
+              <attribute_group attribute="Domestic Use" average_percent1="4.1" average_difference1="275" max_below1="-665" max_above1="770" below_final1="19" above_final1="10" />
+              <attribute_group attribute="Ending Stocks" average_percent1="33.9" average_difference1="506" max_below1="-1,840" max_above1="1,343" below_final1="13" above_final1="16" />
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity1="SORGHUM" textbox4="">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production" average_percent1="13.4" average_difference1="76" max_below1="-213" max_above1="176" below_final1="16" above_final1="13" />
+              <attribute_group attribute="Exports" average_percent1="18.7" average_difference1="42" max_below1="-118" max_above1="97" below_final1="14" above_final1="15" />
+              <attribute_group attribute="Domestic Use" average_percent1="14.9" average_difference1="52" max_below1="-139" max_above1="113" below_final1="12" above_final1="17" />
+              <attribute_group attribute="Ending Stocks" average_percent1="47.5" average_difference1="56" max_below1="-174" max_above1="157" below_final1="11" above_final1="18" />
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity1="BARLEY" textbox4="">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production" average_percent1="7.0" average_difference1="25" max_below1="-87" max_above1="62" below_final1="10" above_final1="18" />
+              <attribute_group attribute="Exports" average_percent1="40.3" average_difference1="17" max_below1="-92" max_above1="43" below_final1="18" above_final1="10" />
+              <attribute_group attribute="Domestic Use" average_percent1="9.1" average_difference1="30" max_below1="-47" max_above1="87" below_final1="13" above_final1="16" />
+              <attribute_group attribute="Ending Stocks" average_percent1="21.1" average_difference1="32" max_below1="-50" max_above1="114" below_final1="11" above_final1="18" />
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity1="OATS" textbox4="">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production" average_percent1="10.1" average_difference1="24" max_below1="-39" max_above1="144" below_final1="5" above_final1="23" />
+              <attribute_group attribute="Exports" average_percent1="58.4" average_difference1="1" max_below1="-5" max_above1="8" below_final1="8" above_final1="10" />
+              <attribute_group attribute="Domestic Use" average_percent1="5.5" average_difference1="18" max_below1="-39" max_above1="67" below_final1="9" above_final1="18" />
+              <attribute_group attribute="Ending Stocks" average_percent1="14.6" average_difference1="16" max_below1="-33" max_above1="68" below_final1="12" above_final1="17" />
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity1="SOYBEAN MEAL" textbox4="" commodity_label="Thousand Short Tons">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production" average_percent1="4.3" average_difference1="1,368" max_below1="-3,271" max_above1="4,432" below_final1="19" above_final1="10" />
+              <attribute_group attribute="Exports" average_percent1="13.5" average_difference1="915" max_below1="-2,450" max_above1="1,764" below_final1="15" above_final1="14" />
+              <attribute_group attribute="Domestic Use" average_percent1="4.2" average_difference1="1,020" max_below1="-1,550" max_above1="4,470" below_final1="13" above_final1="16" />
+              <attribute_group attribute="Ending Stocks" average_percent1="26.3" average_difference1="63" max_below1="-204" max_above1="413" below_final1="10" above_final1="16" />
+            </attribute_group_Collection>
+          </commodity_group>
+          <commodity_group commodity1="SOYBEAN OIL" textbox4="" commodity_label="Million Pounds">
+            <attribute_group_Collection>
+              <attribute_group attribute="Production" average_percent1="4.3" average_difference1="649" max_below1="-1,753" max_above1="2,130" below_final1="19" above_final1="10" />
+              <attribute_group attribute="Exports" average_percent1="24.2" average_difference1="404" max_below1="-1,575" max_above1="1,219" below_final1="16" above_final1="12" />
+              <attribute_group attribute="Domestic Use" average_percent1="3.3" average_difference1="468" max_below1="-985" max_above1="2,300" below_final1="16" above_final1="12" />
+              <attribute_group attribute="Ending Stocks" average_percent1="33.3" average_difference1="519" max_below1="-1,297" max_above1="1,568" below_final1="15" above_final1="14" />
+            </attribute_group_Collection>
+          </commodity_group>
+        </commodity_group_Collection>
+      </table1>
+      <table2>
+        <commodity_group2_Collection>
+          <commodity_group2 commodity2="Beef" average_percent2="1.2" average_difference2="293" max_below2="-514" max_above2="694" below_final2="17" above_final2="11" />
+          <commodity_group2 commodity2="Pork" average_percent2="0.9" average_difference2="157" max_below2="-277" max_above2="436" below_final2="15" above_final2="13" />
+          <commodity_group2 commodity2="Broilers" average_percent2="0.7" average_difference2="180" max_below2="-487" max_above2="469" below_final2="17" above_final2="11" />
+          <commodity_group2 commodity2="Turkeys" average_percent2="1.2" average_difference2="53" max_below2="-134" max_above2="126" below_final2="20" above_final2="8" />
+        </commodity_group2_Collection>
+      </table2>
+      <table3>
+        <commodity_group3_Collection>
+          <commodity_group3 commodity3="Eggs" average_percent3="0.7" average_difference3="46" max_below3="-49" max_above3="115" below_final3="20" above_final3="8" />
+        </commodity_group3_Collection>
+      </table3>
+      <table4 sub_report_footer=" 1/ See pages 35 and 36 for record of reliability for U.S. wheat, rice, soybeans, and cotton. 2/ Final estimate for 1981/82-2008/09 is defined as the first November estimate following the marketing year, and for 2009/10 last month's estimate.  3/ Calendar years 1982 thru 2009 for meats, eggs, and milk.  Final for animal products is defined as latest annual production estimate published by NASS. ">
+        <commodity_group4_Collection>
+          <commodity_group4 commodity4="Milk" average_percent4="0.7" average_difference4="1.1" max_below4="-3.6" max_above4="3.9" below_final4="16" above_final4="11" />
+        </commodity_group4_Collection>
+      </table4>
+    </Report>
+  </sr37>
+</Report>

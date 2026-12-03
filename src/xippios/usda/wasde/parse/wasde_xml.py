@@ -10,7 +10,8 @@ of the rows and columns as attributes, and the values sit at the end of each pat
 
 One generic walker reads every page: it never looks at an element's name, only at the
 names of its attributes, which it sorts into five kinds. The vocabulary is the one the
-October 2026 file uses, its counts in ``OBSERVED.md``:
+October 2026 file uses, its counts in ``OBSERVED.md``, with the names of the three older
+forms (below):
 
 - **dimensions**, the labels a value carries: ``commodity_headerN``; ``region_headerN``;
   ``commodityN``, ``mN_commodityN``, ``commodity``; ``regionN``, ``region``;
@@ -24,7 +25,9 @@ October 2026 file uses, its counts in ``OBSERVED.md``:
   record each; on the reliability pages 35 to 37 the seven statistics
   ``root_mean_square_error``, ``confidence_interval``, ``average``, ``smallest``,
   ``largest``, ``below_final`` and ``above_final`` (with the table index on page 37),
-  one record each, ``statistic`` naming it;
+  one record each, ``statistic`` naming it, and in the two oldest forms
+  ``average_percent``, ``average_difference``, ``max_below`` and ``max_above`` in place of
+  the first five;
 - **units**: ``mN_unit_descrN``, ``mN_unit_descriptionN`` and ``mN_Unit_DescriptionN``,
   and the reliability tables' ``commodity_label``;
 - **layout**, attributes that hold no label of a value: ``TextboxN``, ``textboxN``,
@@ -37,8 +40,36 @@ Any other attribute of a page's ``<Report>`` or of an element inside it raises
 ``ValidationError`` naming the page, the element and the attribute, as does a dimension
 met twice on one path: a layout change upstream breaks the parser loudly, never
 silently (sdk-core ADR-0020, consequences). So does a file that is not well-formed XML, whose
-root is not ``<Report Name="wasde">`` with no other attribute, whose ``<srNN>`` does not
-hold exactly one ``<Report>``, or whose ``page_title`` names no report and page number.
+root is neither ``<Report Name="wasde">`` with no other attribute nor July 2010's, or that has
+a page whose ``<srNN>`` does not hold exactly one ``<Report>`` or whose ``page_title`` names
+no report and page number.
+
+**Read whole.** Asked for ``pages``, as the tasks ask a month's file for ``PAGES``, the parser
+reads the file whole or refuses it, never a part of its pages. It then refuses, beside the
+above, a file that does not hold exactly those pages, naming those it lacks, that holds no
+page, a page twice or out of order, or a text outside an attribute, and a page whose
+``<srNN>`` has an attribute or is another page's than its ``page_title`` names, whose
+``<Report>`` holds no report item, or that has a report item that gives no value or a row of
+pages 35 to 37 whose statistics are not all of today's seven or all of the older six
+(``_ROWS``). Every file read holds all this (``OBSERVED.md``). Without ``pages`` the parser
+reads what the file holds, a sample cut to some pages among them, as 0.3.0 read it, so a file
+that it answered is answered alike (https://github.com/xippios/sdk-core/issues/657). What
+it cannot notice either way is a value or a label under a name of the layout, which reads as
+one of the layout's own texts and empty cells that every file holds, and a row or a row group
+left out, which leaves its table shorter.
+
+**The three older forms** (``OBSERVED.md``, "Older and revised files"). Each difference is
+read where it stands, whatever else the file has:
+
+- the first file, July 2010's, writes every element in the namespace ``wasde``, which is left
+  out, with an ``xsi:schemaLocation`` on its root, and names the root and each page with
+  ``name`` for ``Name``;
+- until April 2011 at least pages 35 to 37 have the four other statistics above;
+- until July 2015 the ``<Report>`` of pages 35 to 37 holds the page's name alone, and its
+  first report item states the rest (``_ON_FIRST_ITEM``): the month as ``ReportDate``,
+  ``m1_ReportDate`` or ``Textbox1``, the page's title as ``sub_report_header``, the table's
+  title and subtitle under their own names, and the notes as ``page1_notes`` or ``footnote``.
+  They are read as the page's, so the page's other tables take them too.
 
 **The record** (``WasdeRecord``; sdk-core ADR-0060, decision 7). A field holds the text as
 printed under upstream's name, a dimension that the pages spell several ways folded into
@@ -83,8 +114,9 @@ the record's region, ``region_source`` ``"title"``. Where it states no commodity
 
 **Units.** ``unit`` carries only what the file states for the row or the page
 (https://github.com/xippios/sdk-usda-wasde/pull/3): on the reliability pages ``average``,
-``smallest`` and ``largest`` take the nearest ``commodity_label`` of their table at or
-before them; on a page whose XML holds no unit attribute a table value takes its table's
+``smallest`` and ``largest``, and the oldest forms' ``average_difference``, ``max_below``
+and ``max_above``, take the nearest ``commodity_label`` of their table at or before them; on a
+page whose XML holds no unit attribute a table value takes its table's
 ``sub_report_subtitle`` as printed (pages 8 to 10 and 18 to 30); a page whose XML holds
 unit attributes, the U.S. pages, leaves it ``None``, since the XML repeats every unit row
 in every row group of a matrix and keeps no trace of which the page prints before which
@@ -108,7 +140,8 @@ alike, or ``None`` where the footer has none.
 
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cache
@@ -127,10 +160,14 @@ from xippios.usda.wasde.models import (
     WasdeRecord,
 )
 
-__all__ = ["LAYOUT", "label", "marks", "parse_wasde_xml"]
+__all__ = ["LAYOUT", "PAGES", "label", "marks", "parse_wasde_xml"]
 
 FILE_KIND = "wasde.xml"
 """The file kind, as messages name it."""
+
+PAGES = range(8, 38)
+"""The printed pages of a month's XML, 8 to 37, each one ``<srNN>``, in this order: every file
+read holds all 30 (``OBSERVED.md``), and the tasks ask a month's file for them."""
 
 LAYOUT: Mapping[str, tuple[str, ...]] = {
     "U.S. Feed Grain and Corn Supply and Use": ("FEED GRAINS", "CORN"),
@@ -166,12 +203,37 @@ _DIMENSIONS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _CELL_VALUE = re.compile(r"(?:m\d+_)?cell_value\d+|wb_value")
 _STATISTIC = re.compile(
     r"(root_mean_square_error|confidence_interval|average|smallest|largest|below_final"
-    r"|above_final)\d*"
+    r"|above_final|average_percent|average_difference|max_below|max_above)\d*"
 )
+_ROWS: Mapping[str, tuple[str, ...]] = {
+    "today's seven": (
+        "root_mean_square_error",
+        "confidence_interval",
+        "average",
+        "smallest",
+        "largest",
+        "below_final",
+        "above_final",
+    ),
+    "the older six": (
+        "average_percent",
+        "average_difference",
+        "max_below",
+        "max_above",
+        "below_final",
+        "above_final",
+    ),
+}
+"""The statistics that a row of pages 35 to 37 gives, all of one of the two, each once, in every
+file read (``OBSERVED.md``): today's, and those of the files from July 2010 to April 2011 at
+least."""
 _UNIT = re.compile(r"m\d+_(?:unit_descr|unit_description|Unit_Description)\d+")
 _COMMODITY_LABEL = "commodity_label"
-_LABELLED_STATISTICS = frozenset({"average", "smallest", "largest"})
-"""The statistics in the unit a reliability table's ``commodity_label`` names."""
+_LABELLED_STATISTICS = frozenset(
+    {"average", "smallest", "largest", "average_difference", "max_below", "max_above"}
+)
+"""The statistics in the unit a reliability table's ``commodity_label`` names, which the
+workbook prints over their columns: the last three are the two oldest forms'."""
 _LAYOUT = re.compile(
     r"[Tt]extbox\d+|FormatFiller\d+|ReportFiller\d+|m\d+_filler\d+|m\d+_formatfiller\d+"
     r"|commodity_attribute\d+|m\d+_attribute_title\d+"
@@ -180,6 +242,22 @@ _TITLE = re.compile(r"sub_report_title(\d*)")
 _SUBTITLE = re.compile(r"sub_report_subtitle(\d*)")
 _FOOTER = re.compile(r"sub_report_footer(\d*)")
 _PAGE_FIELDS = ("Name", "Report_Month", "page_title")
+_ON_FIRST_ITEM: Mapping[str, str] = {
+    "ReportDate": "Report_Month",
+    "m1_ReportDate": "Report_Month",
+    "Textbox1": "Report_Month",
+    "sub_report_header": "page_title",
+    "sub_report_title": "sub_report_title",
+    "sub_report_subtitle": "sub_report_subtitle",
+    "page1_notes": "sub_report_footer",
+    "footnote": "sub_report_footer",
+}
+"""The attributes by which the first report item of pages 35 to 37 states its page's until
+July 2015, each with the page's own name for it (``OBSERVED.md``)."""
+_MONTH = re.compile(r"[A-Z][a-z]+ \d{4}")
+_NAMESPACE = "{wasde}"
+"""The namespace of every element of July 2010's file, as ``ElementTree`` writes it."""
+_SCHEMA = "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
 _PAGE_TITLE = re.compile(r"WASDE\s*-\s*(\d+)\s*-\s*(\d+)")
 
 _MARK = re.compile(r"\d{1,2}/|/\d{1,2}|\*+")
@@ -273,9 +351,14 @@ class _Item:
 
 @dataclass
 class _Walk:
-    """The walk of one report item: its records so far and the reliability unit carried."""
+    """The walk of one report item: its records so far and the reliability unit carried.
+
+    ``whole`` says that the file is read whole, its pages asked for: then a row whose
+    statistics are not all of one kind of ``_ROWS`` is refused.
+    """
 
     item: _Item
+    whole: bool
     records: list[WasdeRecord] = field(default_factory=list)
     unit: str | None = None
 
@@ -386,15 +469,18 @@ def _record(
     )
 
 
-def _walk(element: ET.Element, labels: dict[str, str], walk: _Walk, *, item: bool = False) -> None:
+def _walk(
+    element: ET.Element, labels: dict[str, str], walk: _Walk, *, read: Container[str] = ()
+) -> None:
     """Read ``element`` and its descendants: their labels, their values, the unit carried.
 
-    ``item`` marks the report item itself, whose ``sub_report_footer`` the page has read.
+    ``read`` names the attributes of the report item itself that the page has read: its
+    ``sub_report_footer``, and what an older form states there for the page.
     """
     labels = dict(labels)
     values: list[tuple[str | None, str]] = []
     for name, text in element.attrib.items():
-        if item and _FOOTER.fullmatch(name):
+        if name in read:
             continue
         dimension = next((key for key, pattern in _DIMENSIONS if pattern.fullmatch(name)), None)
         if dimension is not None:
@@ -420,6 +506,8 @@ def _walk(element: ET.Element, labels: dict[str, str], walk: _Walk, *, item: boo
                 "(docs/upstream/OBSERVED.md)",
                 {"report": walk.item.report, "element": element.tag, "attribute": name},
             )
+    if walk.whole:
+        _statistics(walk, element, [name for name, _ in values if name is not None])
     for statistic_name, text in values:
         if statistic_name is None:
             unit = walk.item.unit
@@ -428,6 +516,53 @@ def _walk(element: ET.Element, labels: dict[str, str], walk: _Walk, *, item: boo
         walk.records.append(_record(walk.item, labels, statistic_name, unit, text))
     for child in element:
         _walk(child, labels, walk)
+
+
+def _statistics(walk: _Walk, element: ET.Element, found: list[str]) -> None:
+    """Refuse a row whose statistics are not all of one kind of ``_ROWS``, each once."""
+    if not found or any(sorted(found) == sorted(row) for row in _ROWS.values()):
+        return
+    name, row = max(_ROWS.items(), key=lambda pair: len(set(pair[1]) & set(found)))
+    lacks = [statistic for statistic in row if statistic not in found]
+    more = list((Counter(found) - Counter(row)).elements())
+    differs = [f"lacks {lacks}"] if lacks else []
+    differs += [f"has {more}"] if more else []
+    _refuse(
+        f"{walk.item.report} {walk.item.element}: <{element.tag}> gives the statistics {found}, "
+        "where a row of pages 35 to 37 gives today's seven or the older six: against "
+        f"{name} it {' and '.join(differs)}",
+        {"report": walk.item.report, "element": element.tag, "statistics": found},
+    )
+
+
+def _texts(name: str, holder: ET.Element) -> None:
+    """Refuse a text in the page or after it: every file states all in attributes."""
+    for node in holder.iter():
+        if node.text is not None and node.text.strip():
+            _refuse(
+                f"{name}: <{node.tag}> holds the text {node.text.strip()!r}, where the file "
+                "states every value and label in an attribute",
+                {"report": name, "element": node.tag},
+            )
+        if node.tail is not None and node.tail.strip():
+            _refuse(
+                f"{name}: the text {node.tail.strip()!r} stands after <{node.tag}>, where the "
+                "file states every value and label in an attribute",
+                {"report": name, "element": node.tag},
+            )
+
+
+def _span(pages: Iterable[int]) -> str:
+    """Page numbers in order, a run of more than three as one: ``"9 to 34, 37"``."""
+    runs: list[list[int]] = []
+    for page in sorted(pages):
+        if runs and page == runs[-1][-1] + 1:
+            runs[-1].append(page)
+        else:
+            runs.append([page])
+    return ", ".join(
+        f"{run[0]} to {run[-1]}" if len(run) > 3 else ", ".join(map(str, run)) for run in runs
+    )
 
 
 def _commodities(
@@ -454,8 +589,46 @@ def _commodities(
     return [(titled.group("commodity"), "title")] * items
 
 
-def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list[WasdeRecord]:
-    """The records of one page, ``<srNN>``, which holds the page's one ``<Report>``."""
+def _named(attributes: Mapping[str, str]) -> dict[str, str]:
+    """A ``<Report>``'s attributes, July 2010's ``name`` under the name of every later file."""
+    return {("Name" if key == "name" else key): text for key, text in attributes.items()}
+
+
+def _on_first_item(name: str, item: ET.Element) -> dict[str, str]:
+    """The names under which ``item`` states its page's attributes, by the page's own names.
+
+    Of the month's three the first that stands: ``Textbox1`` is a layout text elsewhere, so a
+    text that is no month is refused.
+    """
+    stated: dict[str, str] = {}
+    for key, page_key in _ON_FIRST_ITEM.items():
+        if key in item.attrib:
+            stated.setdefault(page_key, key)
+    month = stated.get("Report_Month")
+    if month is not None and not _MONTH.fullmatch(item.attrib[month]):
+        _refuse(
+            f"{name}: {month!r} on <{item.tag}> reads {item.attrib[month]!r}, not a month such as "
+            "'October 2014', which a page without a Report_Month states there",
+            {"report": name, "element": item.tag, "attribute": month},
+        )
+    return stated
+
+
+def _page(
+    holder: ET.Element, block_titles: Mapping[int, Sequence[str]], *, whole: bool
+) -> tuple[int, list[WasdeRecord]]:
+    """The printed number and the records of one page, ``<srNN>``, which holds one ``<Report>``.
+
+    ``whole`` says that the file is read whole, its pages asked for: then the page is refused
+    where its element has an attribute or is another page's, where it holds a text outside an
+    attribute or no report item, or where a report item gives no value.
+    """
+    if whole and holder.attrib:
+        _refuse(
+            f"<{holder.tag}> has the attributes {sorted(holder.attrib)}, where a page's element "
+            "has none",
+            {"element": holder.tag},
+        )
     reports = list(holder)
     if len(reports) != 1 or reports[0].tag != "Report":
         _refuse(
@@ -463,11 +636,23 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
             {"element": holder.tag},
         )
     report = reports[0]
-    attributes = dict(report.attrib)
-    missing = [name for name in _PAGE_FIELDS if name not in attributes]
+    items = list(report)
+    attributes = _named(report.attrib)
+    name = attributes.get("Name")
+    if name is None:
+        _refuse(f"<{holder.tag}>'s <Report> lacks ['Name']", {"element": holder.tag})
+    if whole and not items:
+        _refuse(f"{name}: the page's <Report> holds no report item", {"report": name})
+    if whole:
+        _texts(name, holder)
+    stated = _on_first_item(name, items[0]) if items and set(attributes) == {"Name"} else {}
+    attributes |= {page_key: items[0].attrib[key] for page_key, key in stated.items()}
+    missing = [field for field in _PAGE_FIELDS if field not in attributes]
     if missing:
-        _refuse(f"<{holder.tag}>'s <Report> lacks {missing}", {"element": holder.tag})
-    name = attributes["Name"]
+        _refuse(
+            f"{name}: neither the page's <Report> nor its first item states {missing}",
+            {"report": name, "element": holder.tag},
+        )
     for key in attributes:
         if key not in _PAGE_FIELDS and not any(
             pattern.fullmatch(key) for pattern in (_TITLE, _SUBTITLE, _FOOTER)
@@ -483,7 +668,6 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
             "number, as 'WASDE - 676 - 12' does",
             {"report": name, "page_title": attributes["page_title"]},
         )
-    items = list(report)
     titles = _numbered(attributes, _TITLE)
     if not titles:
         _refuse(f"{name}: the page's <Report> has no sub_report_title", {"report": name})
@@ -495,6 +679,12 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
     footnotes = _by_item(footers, len(items), "footer", name)
     unit_rows = any(_UNIT.fullmatch(key) for node in report.iter() for key in node.attrib)
     page = int(numbers.group(2))
+    if whole and holder.tag != f"sr{page:02d}":
+        _refuse(
+            f"{name}: <{holder.tag}> holds the page_title {attributes['page_title']!r}, page "
+            f"{page}, which stands in <sr{page:02d}>",
+            {"report": name, "element": holder.tag, "page_title": attributes["page_title"]},
+        )
     records: list[WasdeRecord] = []
     for index, child in enumerate(items):
         table = tables[index]
@@ -514,15 +704,57 @@ def _page(holder: ET.Element, block_titles: Mapping[int, Sequence[str]]) -> list
                 unit=None if unit_rows else subtitles[index],
                 region=region.group(1) if region else None,
                 commodity=commodity,
-            )
+            ),
+            whole,
         )
-        _walk(child, {}, walk, item=True)
+        read = {key for key in child.attrib if _FOOTER.fullmatch(key)}
+        if index == 0:
+            read.update(stated.values())
+        _walk(child, {}, walk, read=read)
+        if whole and not walk.records:
+            _refuse(
+                f"{name} {child.tag}: the report item gives no value: no cell_value, wb_value or "
+                "statistic of the layout the parser knows (docs/upstream/OBSERVED.md)",
+                {"report": name, "element": child.tag},
+            )
         records += walk.records
-    return records
+    return page, records
+
+
+def _root(path: Path, *, whole: bool) -> ET.Element:
+    """The file's root, July 2010's namespace left out; any other root is refused.
+
+    Where the file is read whole (``whole``), so is a root that holds a text before its first
+    page.
+    """
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as error:
+        _refuse(f"not well-formed XML: {error}", str(path))
+    attributes = _named(root.attrib)
+    attributes.pop(_SCHEMA, None)
+    if root.tag == f"{_NAMESPACE}Report":
+        for element in root.iter():
+            element.tag = element.tag.removeprefix(_NAMESPACE)
+    if root.tag != "Report" or attributes != {"Name": "wasde"}:
+        _refuse(
+            f'the root is <{root.tag}> with {sorted(root.attrib)}, not <Report Name="wasde">',
+            {"element": root.tag},
+        )
+    if whole and root.text is not None and root.text.strip():
+        _refuse(
+            f"the root holds the text {root.text.strip()!r}, where the file states every value "
+            "and label in an attribute",
+            {"element": root.tag},
+        )
+    return root
 
 
 def parse_wasde_xml(
-    path: str | PathLike[str], *, block_titles: Mapping[int, Sequence[str]] | None = None
+    path: str | PathLike[str],
+    *,
+    block_titles: Mapping[int, Sequence[str]] | None = None,
+    pages: Collection[int] | None = None,
 ) -> list[WasdeRecord]:
     """Every value of a WASDE release's XML file, one record each, in the file's order.
 
@@ -539,23 +771,43 @@ def parse_wasde_xml(
             ``parse.wasde_xls.read_block_titles`` reads them, e.g. ``{12: ["FEED GRAINS",
             "CORN"], ...}``; ``None`` (the default) reads none, and those pages' records
             take their commodity from ``LAYOUT``.
+        pages: The printed pages the file holds, each, e.g. ``PAGES``, pages 8 to 37, all
+            of a month's file, as the tasks ask for them: the file is read whole or refused
+            (this module's docstring, "Read whole"); ``None`` (the default) reads the pages
+            the file holds, as of a sample cut to some, as 0.3.0 read them.
 
     Raises:
         ValidationError: The file is not well-formed XML, its root is not
-            ``<Report Name="wasde">``, or it holds an attribute, a structure or a count
-            of titles or tables the parser does not know; the message names the page,
-            the element and the attribute.
+            ``<Report Name="wasde">`` nor July 2010's, or it holds an attribute, a structure
+            or a count of titles or tables the parser does not know; asked for ``pages``,
+            also where it holds a text, a structure or a count of pages or statistics that
+            no file read holds, or does not hold the pages asked for. The message names the
+            page, the element and the attribute, or the pages it lacks.
     """
-    try:
-        root = ET.parse(Path(path)).getroot()
-    except ET.ParseError as error:
-        _refuse(f"not well-formed XML: {error}", str(path))
-    if root.tag != "Report" or root.attrib != {"Name": "wasde"}:
-        _refuse(
-            f'the root is <{root.tag}> with {sorted(root.attrib)}, not <Report Name="wasde">',
-            {"element": root.tag},
-        )
     records: list[WasdeRecord] = []
-    for holder in root:
-        records += _page(holder, block_titles or {})
+    read: list[int] = []
+    whole = pages is not None
+    for holder in _root(Path(path), whole=whole):
+        page, found = _page(holder, block_titles or {}, whole=whole)
+        if whole and read and page <= read[-1]:
+            _refuse(
+                f"<{holder.tag}> follows <sr{read[-1]:02d}>, where a file holds each page once, "
+                "in order",
+                {"element": holder.tag},
+            )
+        read.append(page)
+        records += found
+    if pages is not None:
+        if not read:
+            _refuse("the file holds no page", str(path))
+        lacks = sorted(set(pages) - set(read))
+        more = sorted(set(read) - set(pages))
+        if lacks or more:
+            differs = [f"lacks {_span(lacks)}"] if lacks else []
+            differs += [f"holds {_span(more)} besides"] if more else []
+            _refuse(
+                f"the file holds pages {_span(read)}, where {_span(pages)} were asked for: it "
+                f"{' and '.join(differs)}",
+                {"pages": read, "asked": sorted(pages)},
+            )
     return records

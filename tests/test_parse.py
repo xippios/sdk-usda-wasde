@@ -1,19 +1,23 @@
 """Parser tests on the XML samples of ``tests/fixtures/files/wasde_xml/`` (sdk-core ADR-0020).
 
-Each sample is a verbatim cut of the October 2026 release's file that keeps whole pages
-(``tests/fixtures/files/README.md``), and the XLS sample the same release's workbook cut to
-six sheets. The tests assert the record's shape and the labels the file prints, never a
-size: the fields and their readings, where a commodity and a region come from, the fixed
-table of the layout against the block titles that ``docs/upstream/OBSERVED.md`` lists and
-against the XLS sample, the footnotes and their texts, the value with
-its number, the reliability records and their carried unit, and that every value
-attribute of a sample, and nothing else, gives a record. The refusals are tested on small
-XML texts written in the test, never on a fixture file.
+Each sample is a verbatim cut of a release's file that keeps whole pages
+(``tests/fixtures/files/README.md``): nine of October 2026's, and four of older months, whose
+names start with their month, July 2010's, April 2011's and October 2014's of the three older
+forms and August 2013's, a revised month. The XLS sample is
+October 2026's workbook cut to six sheets. The tests assert the record's shape and the labels
+the file prints, never a size: the fields and their readings, where a commodity and a region
+come from, the fixed table of the layout against the block titles that
+``docs/upstream/OBSERVED.md`` lists and against the XLS sample, the footnotes and their texts,
+the value with its number, the reliability records and their carried unit, that every value
+attribute of a sample, and nothing else, gives a record, and for the three older forms where
+pages 35 to 37 state their title, month and notes. The refusals are tested on small XML texts
+written in the test or on a sample changed in it, never on a fixture file.
 """
 
 import json
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -21,7 +25,7 @@ import pytest
 from xippios.core import ValidationError
 
 from xippios.usda.wasde.models import WasdeFootnote, WasdeRecord
-from xippios.usda.wasde.parse import parse_wasde_xml, read_block_titles
+from xippios.usda.wasde.parse import parse_wasde_xml, read_block_titles, wasde_xml
 from xippios.usda.wasde.parse.wasde_xml import LAYOUT, label, marks
 
 SAMPLES = Path(__file__).parent / "fixtures" / "files" / "wasde_xml"
@@ -42,10 +46,22 @@ STATISTICS = {
     "below_final",
     "above_final",
 }
+STATISTICS_2010 = {
+    "average_percent",
+    "average_difference",
+    "max_below",
+    "max_above",
+    "below_final",
+    "above_final",
+}
 VALUE_ATTRIBUTE = re.compile(
-    r"(?:m\d+_)?cell_value\d+|wb_value|(?:root_mean_square_error|confidence_interval|average"
-    r"|smallest|largest|below_final|above_final)\d*"
+    rf"(?:m\d+_)?cell_value\d+|wb_value|(?:{'|'.join(STATISTICS | STATISTICS_2010)})\d*"
 )
+FIRST_FORM = "2010_07_sr18_sr35_sr36_sr37"
+SECOND_FORM = "2011_04_sr35_sr36_sr37"
+THIRD_FORM = "2014_10_sr18_sr35_sr36_sr37"
+REVISED = "2013_08_sr37"
+"""Page 37 of August 2013's file without a prefix, of the third form."""
 PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
 """The sample that holds each of pages 12 to 15."""
 OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
@@ -60,8 +76,12 @@ def titled(case: str, table: str) -> list[WasdeRecord]:
     return [record for record in records(case) if record.table_label == table]
 
 
-def test_the_samples_are_the_nine_cuts() -> None:
+def test_the_samples_are_the_thirteen_cuts() -> None:
     assert CASES == [
+        FIRST_FORM,
+        SECOND_FORM,
+        REVISED,
+        THIRD_FORM,
         "sr08_sr35_sr36",
         "sr09_sr16",
         "sr11_sr24",
@@ -437,6 +457,143 @@ def test_the_reliability_rows_give_one_record_per_statistic() -> None:
     assert {r.unit for r in corn} == {"Million Bushels"}
 
 
+@pytest.mark.parametrize(
+    ("case", "number", "month", "titles"),
+    [
+        (
+            FIRST_FORM,
+            484,
+            "July 2010",
+            [
+                "Reliability of July Projections",
+                "Reliability of July Projections (Continued)",
+                "Reliability of United States July Projections 1/",
+            ],
+        ),
+        (
+            SECOND_FORM,
+            493,
+            "April 2011",
+            [
+                "Reliability of April Projections",
+                "Reliability of April Projections (Continued)",
+                "Reliability of United States April Projections 1/",
+            ],
+        ),
+        (
+            THIRD_FORM,
+            534,
+            "October 2014",
+            [
+                "Reliability of October Projections 1/",
+                "Reliability of October Projections (Continued)",
+                "Reliability of United States October Projections 1/",
+            ],
+        ),
+    ],
+    ids=["July 2010", "April 2011", "October 2014"],
+)
+def test_an_older_form_s_reliability_pages_take_their_titles_from_their_first_item(
+    case: str, number: int, month: str, titles: list[str]
+) -> None:
+    """Until July 2015 a reliability page's ``<Report>`` holds its name alone, and its first
+    table the page's title, month and the table's title; the page's other tables take them."""
+    reliability = [r for r in records(case) if r.statistic is not None]
+    assert list(dict.fromkeys(r.table for r in reliability)) == titles
+    assert list(dict.fromkeys(r.page_title for r in reliability)) == [
+        f"WASDE - {number} - {page}" for page in (35, 36, 37)
+    ]
+    assert {r.page_title_number for r in records(case)} == {number}
+    assert {r.report_month for r in records(case)} == {month}
+    united_states = [r for r in reliability if r.table.startswith("Reliability of United States")]
+    assert {"CORN", "Beef", "Eggs", "Milk"} <= {r.commodity for r in united_states}
+
+
+def test_an_older_form_s_notes_stand_on_the_records_of_their_page() -> None:
+    """``page1_notes`` on page 35, ``footnote`` on page 36 and the last table's
+    ``sub_report_footer`` on page 37, as ``sub_report_footer`` states them from August 2015."""
+    first, second, third = (
+        next(r for r in records(THIRD_FORM) if r.page_title == f"WASDE - 534 - {page}")
+        for page in (35, 36, 37)
+    )
+    assert (first.footnotes[0].on, first.footnotes[0].mark) == ("table", None)
+    assert (first.footnotes[0].text or "").startswith("Note: Tables on pages 35-37 present")
+    assert first.footnotes[1] == WasdeFootnote(on="table", mark="1/", text=None), "as printed"
+    assert second.footnotes == [], "page 36's two notes carry a mark, and its first row none"
+    assert third.footnotes[0].mark == "1/"
+    assert (third.footnotes[0].text or "").startswith("See pages 35 and 36 for record of")
+    milk = [r for r in records(FIRST_FORM) if r.commodity == "Milk"]
+    assert (milk[0].footnotes[0].text or "").startswith("See pages 35 and 36"), "the last table"
+
+
+def test_the_first_form_s_statistics_are_read_under_their_own_names() -> None:
+    """July 2010 prints an average in percent and one in the table's unit, and the largest
+    difference on each side, which its workbook heads with the same unit."""
+    reliability = [r for r in records(FIRST_FORM) if r.statistic is not None]
+    assert {r.statistic for r in reliability} == STATISTICS_2010
+    corn = [r for r in reliability if r.commodity == "CORN" and r.attribute == "Production"]
+    assert [(r.statistic, r.value, r.unit) for r in corn] == [
+        ("average_percent", "7.2", None),
+        ("average_difference", "546", "Million Bushels"),
+        ("max_below", "-1,172", "Million Bushels"),
+        ("max_above", "2,034", "Million Bushels"),
+        ("below_final", "17", None),
+        ("above_final", "12", None),
+    ]
+
+
+def test_the_second_form_s_statistics_are_those_its_own_note_explains() -> None:
+    """April 2011's page 35 explains its columns with world wheat's production: "the final
+    estimate have averaged 2.1 million tons (0.4%) ranging from -6.8 to 6.5 million tons. The
+    April projection has been below the estimate 18 times and above 11 times"."""
+    reliability = records(SECOND_FORM)
+    assert {r.statistic for r in reliability} == STATISTICS_2010
+    note = reliability[0].footnotes[0].text or ""
+    assert "averaged 2.1 million tons (0.4%) ranging from -6.8 to 6.5 million tons" in note
+    assert "below the estimate 18 times and above 11 times" in note
+    wheat = reliability[:6]
+    assert {(r.commodity, r.region, r.attribute) for r in wheat} == {
+        ("WHEAT", "World", "Production")
+    }
+    assert {str(r.statistic): r.value for r in wheat} == {
+        "average_percent": "0.4",
+        "average_difference": "2.1",
+        "max_below": "-6.8",
+        "max_above": "6.5",
+        "below_final": "18",
+        "above_final": "11",
+    }
+
+
+def test_the_revised_file_of_august_2013_is_read() -> None:
+    """Release 95621's file without a prefix, beside ``ORIGwasde-08-12-2013.xml``."""
+    revised = records(REVISED)
+    assert {r.statistic for r in revised} == STATISTICS
+    assert {r.report_month for r in revised} == {"August 2013"}
+    assert {r.page_title for r in revised} == {"WASDE - 521 - 37"}
+
+
+def test_the_first_form_s_namespace_is_left_out() -> None:
+    """July 2010 writes every element in the namespace ``wasde`` and names a page with
+    ``name``; its page 18 reads as October 2014's does."""
+    tables = [
+        {
+            (r.table, r.commodity, r.commodity_source, r.unit)
+            for r in records(case)
+            if r.statistic is None
+        }
+        for case in (FIRST_FORM, THIRD_FORM)
+    ]
+    assert tables[0] == tables[1]
+    ((table, *read),) = tables[0]
+    assert (label(table), read) == (
+        "World Wheat Supply and Use",
+        ["Wheat", "title", "(Million Metric Tons)"],
+    )
+    argentina = [r for r in records(FIRST_FORM) if r.region_label == "Argentina"]
+    assert argentina[0].market_year == "2008/09"
+
+
 def test_the_us_pages_state_no_unit() -> None:
     assert {r.unit for r in records("sr14")} == {None}
     assert {r.unit for r in titled("sr11_sr24", "U.S. Wheat Supply and Use")} == {None}
@@ -514,12 +671,289 @@ def test_a_file_that_is_not_well_formed_is_refused(tmp_path: Path) -> None:
         parse_wasde_xml(path)
 
 
-def test_another_root_is_refused(tmp_path: Path) -> None:
-    """As July 2010's file is, its root in a namespace (``docs/upstream/OBSERVED.md``).
-
-    The root written here is an input of the test, not an answer from ESMIS.
-    """
+@pytest.mark.parametrize(
+    "root",
+    [
+        '<Report Name="other"></Report>',
+        '<Report name="wasde" xmlns="another"></Report>',
+        '<Report Name="wasde" version="2"></Report>',
+    ],
+    ids=["another name", "another namespace", "an attribute more"],
+)
+def test_another_root_is_refused(tmp_path: Path, root: str) -> None:
+    """The root written here is an input of the test, not an answer from ESMIS."""
     path = tmp_path / "other.xml"
-    path.write_text('<Report Name="other"></Report>')
+    path.write_text(root)
     with pytest.raises(ValidationError, match='not <Report Name="wasde">'):
         parse_wasde_xml(path)
+
+
+def changed(tmp_path: Path, old: str, new: str) -> Path:
+    """The October 2014 sample with one text changed, in the first place that holds it.
+
+    The file written here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "wasde.xml"
+    text = (SAMPLES / f"{THIRD_FORM}.xml").read_text(encoding="utf-8-sig")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "refused"),
+    [
+        (
+            ' page1_notes="',
+            ' page1_remarks="',
+            "sr35 table1: unknown attribute 'page1_remarks' on <table1>",
+        ),
+        (
+            ' ReportDate="October 2014"',
+            "",
+            r"sr35: neither the page's <Report> nor its first item states \['Report_Month'\]",
+        ),
+        (
+            ' Textbox1="October 2014"',
+            ' Textbox1="Percent"',
+            "sr37: 'Textbox1' on <table1> reads 'Percent', not a month",
+        ),
+        (
+            ' sub_report_header="WASDE - 534 - 36"',
+            "",
+            r"sr36: neither the page's <Report> nor its first item states \['page_title'\]",
+        ),
+    ],
+    ids=["another name", "no month", "a text that is no month", "no page title"],
+)
+def test_a_reliability_page_of_a_form_not_known_is_refused_naming_what_differs(
+    tmp_path: Path, old: str, new: str, refused: str
+) -> None:
+    """The whole file is refused, so a month is never answered with a part of its pages.
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(changed(tmp_path, old, new))
+
+
+def test_a_statistic_of_a_name_not_known_is_refused(tmp_path: Path) -> None:
+    """The file changed here is an input of the test, not an answer from ESMIS."""
+    path = changed(tmp_path, ' smallest="', ' least="')
+    with pytest.raises(ValidationError, match="sr35 table1: unknown attribute 'least' on <region"):
+        parse_wasde_xml(path)
+
+
+def edited(tmp_path: Path, case: str, edit: Callable[[str], str]) -> Path:
+    """The sample ``case`` as ``edit`` changes it, a variant of its form.
+
+    The file written here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "wasde.xml"
+    text = (SAMPLES / f"{case}.xml").read_text(encoding="utf-8-sig")
+    changed_text = edit(text)
+    assert changed_text != text
+    path.write_text(changed_text, encoding="utf-8")
+    return path
+
+
+def page_of(text: str, page: str) -> str:
+    """A page's element as the file writes it, ``<srNN>`` to ``</srNN>``."""
+    return text[text.index(f"<{page}>") : text.index(f"</{page}>") + len(f"</{page}>")]
+
+
+def on_page(page: str, old: str, new: str) -> Callable[[str], str]:
+    """An edit that replaces the pattern ``old`` with ``new`` throughout one page."""
+
+    def edit(text: str) -> str:
+        found = page_of(text, page)
+        return text.replace(found, re.sub(old, new, found))
+
+    return edit
+
+
+def without(page: str) -> Callable[[str], str]:
+    """An edit that leaves one page out."""
+    return lambda text: text.replace(page_of(text, page), "")
+
+
+def twice(page: str) -> Callable[[str], str]:
+    """An edit that writes one page twice."""
+    return lambda text: text.replace(page_of(text, page), page_of(text, page) * 2)
+
+
+def last(page: str) -> Callable[[str], str]:
+    """An edit that moves one page after the file's last."""
+
+    def edit(text: str) -> str:
+        found = page_of(text, page)
+        rest = text.replace(found, "")
+        end = rest.rindex("</Report>")
+        return rest[:end] + found + rest[end:]
+
+    return edit
+
+
+def on(found: list[WasdeRecord], page: int) -> list[WasdeRecord]:
+    """The records of one printed page, which its ``page_title`` ends with."""
+    return [record for record in found if record.page_title.split("-")[-1].strip() == str(page)]
+
+
+TODAY = "sr08_sr35_sr36"
+"""October 2026's sample of pages 8, 35 and 36, of today's form."""
+
+VARIANTS = {
+    "a root without a page": (
+        lambda text: re.sub(r'(?s)(<Report Name="wasde">).*(</Report>)\s*$', r"\1\2", text),
+        r"^wasde\.xml: the file holds no page$",
+    ),
+    "a page twice": (
+        twice("sr36"),
+        r"<sr36> follows <sr36>, where a file holds each page once, in order",
+    ),
+    "page 8 after page 36": (
+        last("sr08"),
+        r"<sr08> follows <sr36>, where a file holds each page once, in order",
+    ),
+    "a text between two pages": (
+        lambda text: text.replace("</sr08>", "</sr08>x", 1),
+        r"sr08: the text 'x' stands after <sr08>, where the file states every value and label "
+        r"in an attribute",
+    ),
+    "an attribute on a page's element": (
+        lambda text: text.replace("<sr08>", '<sr08 a="1">', 1),
+        r"<sr08> has the attributes \['a'\], where a page's element has none",
+    ),
+    "a page under another page's element": (
+        lambda text: text.replace("<sr35>", "<sr53>", 1).replace("</sr35>", "</sr53>", 1),
+        r"sr35: <sr53> holds the page_title ' WASDE - 676 - 35', page 35, which stands in <sr35>",
+    ),
+    "page 35's average under a layout name": (
+        on_page("sr35", r' average="', ' Textbox99="'),
+        r"sr35 table1: <region_group> gives the statistics \[.*\], where a row of pages 35 to 37 "
+        r"gives today's seven or the older six: against today's seven it lacks \['average'\]",
+    ),
+    "one row with a statistic of the other form": (
+        lambda text: text.replace(' smallest="', ' max_below="', 1),
+        r"against today's seven it lacks \['smallest'\] and has \['max_below'\]",
+    ),
+    "page 8's values as an element's text": (
+        on_page("sr08", r'<Cell cell_value\d+="([^"]*)" />', r"<Cell>\1</Cell>"),
+        r"sr08: <Cell> holds the text '2858\.26', where the file states every value and label "
+        r"in an attribute",
+    ),
+    "one value as an element's text": (
+        lambda text: text.replace('<Cell cell_value1="2858.26" />', "<Cell>2858.26</Cell>", 1),
+        r"sr08: <Cell> holds the text '2858\.26'",
+    ),
+    "page 8's values under a layout name": (
+        on_page("sr08", r' cell_value\d+="', ' Textbox99="'),
+        r"sr08 matrix1: the report item gives no value",
+    ),
+    "a page without a report item": (
+        on_page("sr08", r'(?s)(<Report Name="sr08"[^>]*>).*(</Report>)', r"\1\2"),
+        r"sr08: the page's <Report> holds no report item",
+    ),
+}
+"""Changes of October 2026's sample, each with the refusal that names the page and what
+differs: the first five are the review's, built on November 2026's whole file in
+https://github.com/xippios/sdk-usda-wasde/pull/83, the others this change's own."""
+
+ANSWERED: dict[str, Callable[[list[WasdeRecord]], list[WasdeRecord]]] = {
+    "a root without a page": lambda found: [],
+    "a page twice": lambda found: found + on(found, 36),
+    "page 8 after page 36": lambda found: on(found, 35) + on(found, 36) + on(found, 8),
+    "a text between two pages": lambda found: found,
+    "an attribute on a page's element": lambda found: found,
+}
+"""What 0.3.0 answers for the review's five changes, from the sample's own records."""
+
+
+@pytest.mark.parametrize(("edit", "refused"), VARIANTS.values(), ids=VARIANTS.keys())
+def test_a_variant_is_refused_whole_where_its_pages_are_asked_for(
+    tmp_path: Path, edit: Callable[[str], str], refused: str
+) -> None:
+    """Asked for its pages, as the tasks ask a month's file for pages 8 to 37, a file is read
+    whole or refused, never a part of its pages; asked for none, it is answered as 0.3.0
+    answered it, since a refusal of a call answered before is breaking
+    (https://github.com/xippios/sdk-core/issues/657).
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    path = edited(tmp_path, TODAY, edit)
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(path, pages=(8, 35, 36))
+    assert isinstance(parse_wasde_xml(path), list)
+
+
+@pytest.mark.parametrize("name", ANSWERED)
+def test_without_pages_the_review_s_changes_are_answered_as_by_0_3_0(
+    tmp_path: Path, name: str
+) -> None:
+    """The file changed here is an input of the test, not an answer from ESMIS."""
+    edit, _ = VARIANTS[name]
+    assert parse_wasde_xml(edited(tmp_path, TODAY, edit)) == ANSWERED[name](records(TODAY))
+
+
+@pytest.mark.parametrize(
+    ("edit", "refused"),
+    [
+        (
+            on_page("sr35", r' average="', ' Textbox99="'),
+            r"sr35 table1: <region_group> gives the statistics .* it lacks \['average'\]",
+        ),
+        (
+            on_page("sr18", r'<Cell cell_value\d+="([^"]*)" />', r"<Cell>\1</Cell>"),
+            r"sr18: <Cell> holds the text '196\.16'",
+        ),
+    ],
+    ids=["page 35's average under a layout name", "page 18's values as an element's text"],
+)
+def test_a_variant_of_an_older_form_is_refused_whole_where_its_pages_are_asked_for(
+    tmp_path: Path, edit: Callable[[str], str], refused: str
+) -> None:
+    """The review's two changes of October 2014's whole file, on its sample, which 0.3.0
+    refused whole and this reader answered in part.
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(edited(tmp_path, THIRD_FORM, edit), pages=(18, 35, 36, 37))
+
+
+@pytest.mark.parametrize(
+    ("edit", "pages", "refused"),
+    [
+        (
+            without("sr35"),
+            (18, 35, 36, 37),
+            r"^wasde\.xml: the file holds pages 18, 36, 37, where 18, 35, 36, 37 were asked "
+            r"for: it lacks 35$",
+        ),
+        (
+            lambda text: text,
+            (18, 35, 36),
+            r"the file holds pages 18, 35, 36, 37, where 18, 35, 36 were asked for: it holds 37 "
+            r"besides$",
+        ),
+    ],
+    ids=["a page left out", "a page more"],
+)
+def test_a_file_without_the_pages_asked_for_is_refused_naming_them(
+    tmp_path: Path, edit: Callable[[str], str], pages: tuple[int, ...], refused: str
+) -> None:
+    """The tasks ask for pages 8 to 37, all a month's file holds; a sample is read as cut.
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "wasde.xml"
+    path.write_text(edit((SAMPLES / f"{THIRD_FORM}.xml").read_text(encoding="utf-8-sig")))
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(path, pages=pages)
+
+
+def test_the_pages_asked_for_read_as_the_file_holds_them() -> None:
+    """A whole file holds pages 8 to 37; a sample, read without them, its own."""
+    assert range(8, 38) == wasde_xml.PAGES
+    sample = SAMPLES / "sr08_sr35_sr36.xml"
+    assert parse_wasde_xml(sample, pages=(8, 35, 36)) == parse_wasde_xml(sample)
