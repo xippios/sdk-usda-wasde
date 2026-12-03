@@ -703,11 +703,14 @@ are revision files (File names, below), not the report's tables. TXT is missing 
 to 2015 and from the first nine releases of 2016 (it is back from 2016-10-12). The one
 XLSX is that of 2010-08-12, the one ZIP (`95501.zip`, with a `readme.txt`) that of
 1995-01-31, the three DOC files belong to 2006-05-12 and 2006-07-12 (revision notes) and
-2008-07-02, and the one ASC is `wasde-01-23-2014.asc`.
+2008-07-02, and the one ASC is `wasde-01-23-2014.asc`. Every release that carries an XLS
+carries a PDF too, in the 704 releases of 2026-11-27.
 
 Observed: 2026-10-28, in the 703 releases of `list_releases("wasde")`, every page of
-the list; recording `tests/fixtures/release_find_by_identifier/wasde_page0.json`, the
-releases of 2024-09-12 to 2026-10-09.
+the list, and 2026-11-27, in the 704 releases of the 29 pages that the note "The order of
+the pages", below, names, for the PDF beside each XLS; recording
+`tests/fixtures/release_find_by_identifier/wasde_page0.json`, the releases of 2024-09-12 to
+2026-10-09.
 
 ### The order of the pages
 
