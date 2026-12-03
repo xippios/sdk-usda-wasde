@@ -28,9 +28,12 @@ A file xlrd cannot open as an XLS raises ``ValidationError``, as does a cell of
 ``WASDE Text`` that holds anything but text, or text in a column after the first: a
 layout the parser does not know. A workbook without the sheet, or whose sheet holds no
 text, raises ``NotFoundError`` naming its sheets: it holds no narrative, which the
-release's PDF may hold. ESMIS lists other workbooks as the XLS of some releases, revision
-tables in 2001 to 2008 (``OBSERVED.md``), and the parser does not know which older report
-workbooks carry the sheet.
+release's PDF may hold. July 2010's sheet holds one row, a placeholder sentence in place of
+the narrative, ``PLACEHOLDER``, which the parser answers as it answers any text and
+``get_report_text`` reads as no narrative
+(https://github.com/xippios/sdk-usda-wasde/issues/62). ESMIS lists other workbooks as the
+XLS of some releases, revision tables in 2001 to 2008 (``OBSERVED.md``), and the parser
+does not know which older report workbooks carry the sheet.
 """
 
 import io
@@ -45,12 +48,22 @@ from xippios.core import NotFoundError, ValidationError, XippiosError
 from xippios.usda.wasde._client import SOURCE
 from xippios.usda.wasde.models import WasdeXlsText
 
-__all__ = ["BLOCK_PAGES", "MONTH_NAMES", "TEXT_SHEET", "parse_wasde_xls", "read_block_titles"]
+__all__ = [
+    "BLOCK_PAGES",
+    "MONTH_NAMES",
+    "PLACEHOLDER",
+    "TEXT_SHEET",
+    "parse_wasde_xls",
+    "read_block_titles",
+]
 
 FILE_KIND = "wasde.xls"
 """The file kind, as messages name it."""
 TEXT_SHEET = "WASDE Text"
 """The sheet that holds the narrative, as the workbook names it."""
+PLACEHOLDER = "This is worksheet is a placeholder for the textual portion of the WASDE Report"
+"""The text of the one row of July 2010's sheet ``WASDE Text``, as printed, in place of the
+narrative, which the parser answers as a row's text."""
 _PAGE_SHEET = re.compile(r"Page \d+")
 MONTH_NAMES = (
     "January",

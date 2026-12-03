@@ -22,8 +22,18 @@ the record reads the block titles of the same release's XLS, and where the XLS d
 one for each table a fixed table of the report's layout, which the package writes by hand
 (sdk-core ADR-0060, decision 7, amendment 2026-11-29). The narrative is read from the XLS's
 sheet `WASDE Text`, and from the PDF's narrative pages, text only, where the release has no
-XLS, or its XLS has no such sheet or no text in it. A documented choice that a caller cannot
-make yet stands here with its public issue (sdk-core ADR-0060, decision 8):
+XLS, or its XLS has no such sheet, no text in it or only its placeholder, as July 2010's has;
+where such a PDF cannot be read, the placeholder answers, with a note. A task reads the month's
+latest release that carries the file kind, and of its files of that kind the first that ESMIS
+lists whose name marks no original, revision or special report, else the first: a name that
+starts with `ORIG` or `R1`, or that runs on after `wasde-MM-DD-YYYY` before its extension. So in
+August 2013 it reads the revision's XML, `wasde-08-12-2013.xml`, the same bytes as the
+original's `ORIGwasde-08-12-2013.xml`, and in May 2001 the report's PDF, `wasde-05-10-2001.pdf`,
+listed after `wasde-05-10-2001_wheat-revision.pdf`, though where the report's PDF cannot be
+read, the PDF listed before it answers, with a note; `release_id` and `name` name another
+release or file. A documented
+choice that a caller cannot make yet stands here with its public issue (sdk-core ADR-0060,
+decision 8):
 
 - The TXT tables of the releases before July 2010, the first month whose WASDE has an XML
   file: `get_data` and the three lists refuse an earlier month before anything is sent
@@ -31,12 +41,6 @@ make yet stands here with its public issue (sdk-core ADR-0060, decision 8):
 - The XLS's page sheets, which print the unit of each row of the U.S. pages, where the XML
   states none, so `unit` stays `None` there
   (https://github.com/xippios/sdk-usda-wasde/issues/17).
-- A release or a file of a month that the caller names: a task takes the month's latest
-  release that carries the file kind, and of its files the first of that kind that ESMIS
-  lists, so in August 2013 it takes the original's XML, `ORIGwasde-08-12-2013.xml`, the same
-  bytes as the revision's, and the original's XLS
-  (https://github.com/xippios/sdk-usda-wasde/issues/16,
-  https://github.com/xippios/sdk-usda-wasde/issues/20).
 - WAOB's archive of report data on www.usda.gov, monthly CSV files and two ZIP files of the
   months from April 2010 to December 2020
   (https://github.com/xippios/sdk-usda-wasde/issues/30).
@@ -126,9 +130,19 @@ whose newest release is dated before the month, at most 24 pages, which reach ba
 empty list with a note, and a month after the latest release raises `NotFoundError` naming
 it. xippios-usda-esmis's client keeps ESMIS's answers for 300 seconds, so a second call of
 the month within that time reads only its files. Each call downloads the month's file and
-keeps nothing. `get_report_text` answers the narrative as text, from the XLS's
-sheet `WASDE Text`, or from the PDF's narrative pages for a release without an XLS or
-whose XLS has no such sheet or no text in it; no figure is ever read from a PDF. `meta.vintage` of every
+keeps nothing. The five tasks of a month take `release_id` and `name`, keyword-only, the words
+of xippios-usda-esmis's `download_release_file`: `release_id`, an id that `list_releases`
+gives, reads that release by its id and walks no list, 3 requests at most where the walk may
+take 27 (`get_report_text` 4 and 28, where a refused report PDF gives way to the PDF listed
+before it), and an id of another month or of another publication is refused with both dates;
+`name` reads the file of that name, `get_data(2013, 8, name="ORIGwasde-08-12-2013.xml")` the
+original of August 2013, and a name the release lacks is refused with its files. Where the walk
+finds several releases in the month with a file of the kind read, as on 2019-11-08, or the
+release several files of that kind, `meta.notes` names those not read, and `meta.endpoint`
+names the file that answered.
+`get_report_text` answers the narrative as text, from the XLS's sheet `WASDE Text`, or from the
+PDF's narrative pages for a release without an XLS or whose XLS has no such sheet, no text in it
+or only its placeholder; no figure is ever read from a PDF. `meta.vintage` of every
 task that reads a file is the ESMIS release id. Task functions are listed in the status
 table below.
 
@@ -160,11 +174,11 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
 | ESMIS `esmis_api_release_findByIdentifier` for `wasde`, through xippios-usda-esmis's `list_releases`, pages walked newest first | `list_releases(*, since=None, until=None)` | `usda_wasde_list_releases` | alpha |
-| the month's XML, downloaded through xippios-usda-esmis's `download_release_file`, parsed by `parse_wasde_xml`, and for pages 12 to 15 the block titles of its XLS | `get_data(year, month, *, commodity=None, region=None, table=None)` | `usda_wasde_get_data` | alpha |
-| the month's XML, its tables' titles | `list_tables(year, month, *, search=None)` | `usda_wasde_list_tables` | alpha |
-| the month's XML and XLS, its records' commodities | `list_commodities(year, month, *, search=None)` | `usda_wasde_list_commodities` | alpha |
-| the month's XML, its records' regions | `list_regions(year, month, *, search=None)` | `usda_wasde_list_regions` | alpha |
-| the month's narrative: its XLS's sheet `WASDE Text` read with xlrd, else its PDF's narrative pages read with pypdf, text only | `get_report_text(year, month)` | `usda_wasde_get_report_text` | alpha |
+| the month's XML, downloaded through xippios-usda-esmis's `download_release_file`, parsed by `parse_wasde_xml`, and for pages 12 to 15 the block titles of its XLS | `get_data(year, month, *, commodity=None, region=None, table=None, release_id=None, name=None)` | `usda_wasde_get_data` | alpha |
+| the month's XML, its tables' titles | `list_tables(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_tables` | alpha |
+| the month's XML and XLS, its records' commodities | `list_commodities(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_commodities` | alpha |
+| the month's XML, its records' regions | `list_regions(year, month, *, search=None, release_id=None, name=None)` | `usda_wasde_list_regions` | alpha |
+| the month's narrative: its XLS's sheet `WASDE Text` read with xlrd, else its PDF's narrative pages read with pypdf, text only | `get_report_text(year, month, *, release_id=None, name=None)` | `usda_wasde_get_report_text` | alpha |
 
 ## Upstream terms and attribution
 

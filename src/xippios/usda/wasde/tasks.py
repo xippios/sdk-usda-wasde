@@ -18,6 +18,22 @@ What every task follows:
   (https://github.com/xippios/sdk-usda-esr/issues/60, part 1), and is the month's latest
   release by ESMIS's printed date of ``release_datetime`` that carries the file read; every
   other argument is keyword-only. A month from 1 to 12 is checked before anything is sent.
+- Of the release's files of the format read, a task reads the first that ESMIS lists whose
+  name marks no original, revision or special report (``PASSED_OVER``), else the first:
+  August 2013 reads ``wasde-08-12-2013.xml``, listed after ``ORIGwasde-08-12-2013.xml``
+  (https://github.com/xippios/sdk-usda-wasde/issues/20), and May 2001's narrative
+  ``wasde-05-10-2001.pdf``, listed after ``wasde-05-10-2001_wheat-revision.pdf``.
+  ``release_id`` and ``name``, the words of xippios-usda-esmis's ``download_release_file``,
+  name the release and the file instead
+  (https://github.com/xippios/sdk-usda-wasde/issues/16). With ``release_id`` the release is
+  read by its id, ``esmis.get_release``, and the list is not walked; an id that is no WASDE
+  release or one of another month is refused with ``InvalidRequestError`` naming both dates.
+  ``name`` is the file's name as ESMIS lists it, the latest release of the month that lists
+  it read; a name that no release read lists, or one of a format the task does not read, is
+  refused with ``InvalidRequestError`` naming the release's files. Both refusals come before
+  any file is requested. ``meta.notes`` names the month's other releases that carry a file of
+  the format read, where the walk found several, and the release's other files of the format
+  read.
 - ``get_data``, ``list_tables``, ``list_commodities`` and ``list_regions`` read the release's
   XML (``parse.wasde_xml``) and refuse a month before July 2010, the first with an XML
   file, before anything is sent (the maintainer's decision of 2026-11-27). Where the
@@ -29,8 +45,10 @@ What every task follows:
   ADR-0060, decision 7, amendment 2026-11-29). ``list_tables`` and ``list_regions`` never
   read the XLS.
 - ``get_report_text`` reads the release's XLS, sheet ``WASDE Text``, or its PDF's narrative
-  pages, text only, where the release has no XLS, or its XLS has no such sheet or no text
-  in it while the release has a PDF (sdk-core ADR-0020 decision 4). It refuses no month
+  pages, text only, where the release has no XLS, or its XLS has no such sheet, no text in
+  it or only its placeholder (``parse.wasde_xls.PLACEHOLDER``) while the release has a PDF
+  (sdk-core ADR-0020 decision 4). Where that PDF cannot be read, or the release has none,
+  the placeholder answers, as it did in 0.3.0, and a note says why. It refuses no month
   before July 2010: an older month's narrative is read as far back as ESMIS's list of
   releases is walked.
 - ESMIS serves a month's file whole and filters nothing in it, so the package filters after
@@ -46,7 +64,8 @@ What every task follows:
   ADR-0060, decision 8), ``meta.published_at`` the release time as ESMIS prints it with
   its ``+0000`` dropped, flagged ``published_at_naive`` (sdk-core ADR-0041), and
   ``meta.request`` the arguments given, none left ``None``, with the release id and the
-  file's URL, and ``xls_url`` where a record reads its commodity from the XLS.
+  file's URL, and ``xls_url`` where a record reads its commodity from the XLS. The file's
+  name in ``meta.endpoint`` says which of a release's files of the format answered.
 - A month in the past in which ESMIS lists no WASDE answers the empty list with a note, and
   a month after the latest release raises ``NotFoundError`` naming it, the first row of
   ESMIS's first page of WASDE's releases (https://github.com/xippios/sdk-usda-esr/issues/88).
@@ -57,6 +76,7 @@ What every task follows:
 """
 
 import calendar
+import re
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date
@@ -76,17 +96,25 @@ from xippios.core import (
 )
 from xippios.usda.esmis import tasks as esmis
 from xippios.usda.esmis.models import Release as EsmisRelease
+from xippios.usda.esmis.models import ReleaseFile
 
 from xippios.usda.wasde._client import SOURCE
 from xippios.usda.wasde.models import (
     Release,
     WasdeCommodity,
+    WasdePdfPage,
     WasdeRecord,
     WasdeRegion,
     WasdeTable,
+    WasdeXlsText,
 )
 from xippios.usda.wasde.parse.wasde_pdf import parse_wasde_pdf
-from xippios.usda.wasde.parse.wasde_xls import parse_wasde_xls, read_block_titles
+from xippios.usda.wasde.parse.wasde_xls import (
+    PLACEHOLDER,
+    TEXT_SHEET,
+    parse_wasde_xls,
+    read_block_titles,
+)
 from xippios.usda.wasde.parse.wasde_xml import PAGES, parse_wasde_xml
 
 __all__ = [
@@ -141,6 +169,19 @@ PUBLICATION = "wasde"
 READ_NOTHING = "ESMIS's list of WASDE releases was read, and no file was requested."
 """What a refusal after the list's read and before a download says was sent (conventions §5)."""
 
+READ_BY_ID = "ESMIS's release was read by its id, and no file was requested."
+"""What a refusal after the lookup of ``release_id`` and before a download says was sent."""
+
+PASSED_OVER = re.compile(r"(?:ORIG|R1)|wasde-\d{2}-\d{2}-\d{4}[^.]")
+"""The names of the files a release lists beside the report's own, which a task passes over
+where a file of the format with another name stands (``docs/upstream/OBSERVED.md``, "File
+names"): a name that starts with ``ORIG`` or ``R1``, the original and the first revision of
+a report that the plain file replaced, in August 2013 ``ORIGwasde-08-12-2013.xml`` and in
+July 2013 workbooks and PDFs, the plain workbook the last of three ("The files of a month
+with several"); and a name that runs on after ``wasde-MM-DD-YYYY`` before its extension, a
+revision table or a special report of 2001 to 2008, ``wasde-05-10-2001_wheat-revision.pdf``
+listed before ``wasde-05-10-2001.pdf``."""
+
 _WALK_REFUSED = "the walk needs more than"
 """The opening of core's refusal of a walk past its bound, which esmis's ``list_releases``
 raises (sdk-core ADR-0034); the refusal names esmis's ``page``, which no task here takes."""
@@ -193,25 +234,116 @@ def _formats(release: Release) -> str:
 
 
 def _carrying(
-    releases: list[Release], formats: tuple[str, ...], refusal: str, after: str = ""
+    releases: list[Release],
+    formats: tuple[str, ...],
+    refusal: str,
+    after: str = "",
+    sent: str = READ_NOTHING,
 ) -> Release:
     """Of the releases checked, the latest that carries a file in one of ``formats``.
 
     The latest by release time, the first ESMIS lists where several share it (in 2010-12
     and 2014-01 a later release carries a TXT or an ASC file only). None is refused with
     ``NotFoundError``: ``refusal`` opens the message, then every release checked with its
-    formats, then ``after`` and what was sent.
+    formats, then ``after`` and ``sent``, what was sent.
     """
     carrying = [
         release for release in releases if any(file.format in formats for file in release.files)
     ]
     if carrying:
         return max(carrying, key=lambda release: release.release_datetime)
-    listed = "; ".join(
-        f"release {release.id} ({release.release_datetime:%Y-%m-%d}) has {_formats(release)}"
-        for release in releases
-    )
-    raise NotFoundError(f"{refusal}: {listed}.{after} {READ_NOTHING}", source=SOURCE)
+    listed = "; ".join(f"{_day(release)} has {_formats(release)}" for release in releases)
+    raise NotFoundError(f"{refusal}: {listed}.{after} {sent}", source=SOURCE)
+
+
+def _day(release: Release) -> str:
+    """A release by its id and its printed date, e.g. ``release 95621 (2013-08-12)``."""
+    return f"release {release.id} ({release.release_datetime:%Y-%m-%d})"
+
+
+def _or(items: Sequence[str]) -> str:
+    """``a``, ``a or b``, ``a, b or c``."""
+    return " or ".join(item for item in (", ".join(items[:-1]), items[-1]) if item)
+
+
+def _files(release: Release, format: str) -> list[ReleaseFile]:
+    """The release's files of ``format``, the one a task reads without ``name`` first.
+
+    In ESMIS's order, those whose names ``PASSED_OVER`` matches after the others, so the first
+    is the first of the report's own, else the first file; empty where the release has no
+    file of the format.
+    """
+    files = [file for file in release.files if file.format == format]
+    return sorted(files, key=lambda file: bool(PASSED_OVER.match(file.name)))
+
+
+def _named(
+    releases: list[Release], name: str, formats: tuple[str, ...], period: str, sent: str
+) -> tuple[Release, ReleaseFile]:
+    """The latest of ``releases`` that lists a file named ``name``, and that file.
+
+    Refused with ``InvalidRequestError``, ``sent`` closing the message: a name that no release
+    lists, naming each release's files, and a file of a format outside ``formats``, naming the
+    release's files of those.
+    """
+    listing = [release for release in releases if any(f.name == name for f in release.files)]
+    if not listing:
+        files = "; ".join(
+            f"{_day(release)} has {', '.join(f.name for f in release.files) or 'no file'}"
+            for release in releases
+        )
+        raise InvalidRequestError(
+            f"no WASDE release of {period} that was read has a file named {name!r}: {files}. "
+            f"{sent}",
+            source=SOURCE,
+        )
+    release = max(listing, key=lambda release: release.release_datetime)
+    chosen = next(file for file in release.files if file.name == name)
+    if chosen.format not in formats:
+        readable = ", ".join(f.name for f in release.files if f.format in formats) or "none"
+        raise InvalidRequestError(
+            f"{name} is release {release.id}'s {chosen.format.upper()} file, and this task reads "
+            f"an {' or '.join(kind.upper() for kind in formats)} file, of which the release "
+            f"has {readable}. {sent}",
+            source=SOURCE,
+        )
+    return release, chosen
+
+
+def _others(
+    releases: list[Release], release: Release, period: str, formats: tuple[str, ...]
+) -> list[str]:
+    """The note naming the month's releases not read, where the walk found several.
+
+    Only those that carry a file of one of ``formats``, the formats the task reads, since
+    ``release_id`` reads nothing of another: in 2014-01 the release of 2014-01-23 carries an
+    ASC file alone (``docs/upstream/OBSERVED.md``, "Files by year").
+    """
+    carrying = [other for other in releases if any(file.format in formats for file in other.files)]
+    others = [_day(other) for other in carrying if other.id != release.id]
+    if not others:
+        return []
+    kinds = " or ".join(kind.upper() for kind in formats)
+    return [
+        f"ESMIS lists {len(carrying)} WASDE releases with an {kinds} file in {period}: "
+        f"{_day(release)} was read, not {_or(others)}; release_id reads another."
+    ]
+
+
+def _other_files(release: Release, chosen: ReleaseFile, *, by_name: bool = True) -> list[str]:
+    """The note naming the release's files of the format read that were not read.
+
+    ``by_name`` says that ``name`` reaches them, as it does the file a task reads first, and
+    not the workbook that ``get_data`` reads for its block titles.
+    """
+    others = [f.name for f in _files(release, chosen.format) if f.name != chosen.name]
+    if not others:
+        return []
+    reach = "; name reads another" if by_name else ""
+    return [
+        f"Release {release.id} lists {len(others) + 1} {chosen.format.upper()} files: "
+        f"{chosen.name} was read, not {_or(others)}{reach}."
+    ]
 
 
 def _walk_refused(since: str) -> str:
@@ -256,6 +388,41 @@ async def _releases(year: int, month: int, bounds: tuple[date, date]) -> Result[
     return Result(data=[], meta=listed.meta)
 
 
+async def _candidates(
+    year: int, month: int, bounds: tuple[date, date], release_id: int | None
+) -> tuple[list[Release], ResultMeta, str]:
+    """The releases a task chooses from, the ``meta`` of their read and what was sent.
+
+    Without ``release_id``, every release of the month, by the walk of ``_releases``. With
+    it, the release that ESMIS answers for the id, one request, ``esmis.get_release``, whose
+    answer esmis's cache gives the download's lookup again; a release that is no WASDE
+    release, or one of another month by its printed date, is refused with
+    ``InvalidRequestError`` naming both dates, and an id ESMIS does not know raises esmis's
+    ``NotFoundError``.
+    """
+    if release_id is None:
+        listed = await _releases(year, month, bounds)
+        return listed.data, listed.meta, READ_NOTHING
+    found = await esmis.get_release_async(release_id)
+    upstream = found.data
+    printed = upstream.release_datetime
+    if PUBLICATION not in upstream.identifier:
+        raise InvalidRequestError(
+            f"release {release_id} is no WASDE release: ESMIS lists it as {upstream.title!r} "
+            f"({', '.join(upstream.identifier)}) of {printed:%Y-%m-%d}, where the WASDE of "
+            f"{year}-{month:02d} was asked for. {READ_BY_ID}",
+            source=SOURCE,
+        )
+    if (printed.year, printed.month) != (year, month):
+        raise InvalidRequestError(
+            f"release {release_id} is the WASDE of {printed:%Y-%m-%d}, not of "
+            f"{year}-{month:02d}: pass year={printed.year} and month={printed.month} with it. "
+            f"{READ_BY_ID}",
+            source=SOURCE,
+        )
+    return [_release(upstream)], found.meta, READ_BY_ID
+
+
 def _none_in(year: int, month: int, listed: ResultMeta, request: dict[str, object]) -> ResultMeta:
     """The meta of a past month without a WASDE: the list's, with a note (conventions §4)."""
     return ResultMeta(
@@ -273,12 +440,14 @@ def _meta(
     request: dict[str, object],
     *read: ResultMeta,
     xls_url: str | None = None,
+    notes: Sequence[str] = (),
 ) -> ResultMeta:
     """The meta of a task that reads a release's file, dated by its oldest read (§4).
 
     ``request`` is what the caller gave, with the release id, the file's URL and, where a
     record read its commodity from the XLS, ``xls_url``, built whole by ``ResultMeta``, so
     that its drop of a top-level ``None`` and its redaction reach every key (conventions §4).
+    ``notes`` name the releases and the files not read.
     """
     return ResultMeta(
         source=SOURCE,
@@ -293,6 +462,7 @@ def _meta(
             "url": downloaded.meta.request["url"],
             "xls_url": xls_url,
         },
+        notes=list(notes),
     )
 
 
@@ -301,42 +471,54 @@ async def _read(
     month: int,
     request: dict[str, object],
     needs_xls: Callable[[list[WasdeRecord]], bool],
+    release_id: int | None = None,
+    name: str | None = None,
 ) -> Result[list[WasdeRecord]]:
     """The records of the month's XML, the XLS's block titles read where ``needs_xls`` asks.
 
-    The release is the month's latest that carries an XML file. Its XML is downloaded into a
-    temporary directory and parsed, refused unless it holds pages 8 to 37 (``PAGES``), its
-    records of pages 12 to 15 taking their commodity from the fixed table of the layout;
-    where ``needs_xls`` asks it of those records and the release has an XLS, the XLS is
-    downloaded and the XML read again with its block titles.
+    The release is the month's latest that carries an XML file, or the one ``release_id``
+    names, and the file the first of ``_files``, or the one ``name`` names
+    (``_candidates``, ``_named``). Its XML is downloaded into a temporary directory and parsed,
+    refused unless it holds pages 8 to 37 (``PAGES``), its records of pages 12 to 15 taking
+    their commodity from the fixed table of the layout; where ``needs_xls`` asks it of those
+    records and the release has an XLS, the first of ``_files`` is downloaded and the XML
+    read again with its block titles.
     An XLS that cannot be read, its download refused, its workbook one xlrd cannot read or
     its sheets giving no page as many titles as tables, leaves the layout's. The answer names
-    ``xls_url`` where a record reads its commodity from the XLS, and else none. The directory
-    is removed.
+    ``xls_url`` where a record reads its commodity from the XLS, and else none, and its notes
+    the releases and the files not read. The directory is removed.
     """
     bounds = _with_tables(year, month)
-    listed = await _releases(year, month, bounds)
-    if not listed.data:
-        return Result(data=[], meta=_none_in(year, month, listed.meta, request))
-    release = _carrying(
-        listed.data,
-        ("xml",),
-        f"no WASDE release of {year}-{month:02d} has an XML file",
-        f" Of the WASDE releases ESMIS lists, {_FIRST_XML_RELEASE}.",
-    )
-    read = [listed.meta]
+    period = f"{year}-{month:02d}"
+    releases, listed, sent = await _candidates(year, month, bounds, release_id)
+    if not releases:
+        return Result(data=[], meta=_none_in(year, month, listed, request))
+    if name is None:
+        release = _carrying(
+            releases,
+            ("xml",),
+            f"no WASDE release of {period} has an XML file",
+            f" Of the WASDE releases ESMIS lists, {_FIRST_XML_RELEASE}.",
+            sent,
+        )
+        chosen = _files(release, "xml")[0]
+    else:
+        release, chosen = _named(releases, name, ("xml",), period, sent)
+    notes = [*_others(releases, release, period, ("xml",)), *_other_files(release, chosen)]
+    read = [listed]
     xls_url: str | None = None
     with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-") as directory:
         xml = Path(directory) / "release.xml"
         downloaded = await esmis.download_release_file_async(
-            int(release.id), format="xml", dest=xml
+            int(release.id), name=chosen.name, dest=xml
         )
         records = _parsed(downloaded, release, lambda: parse_wasde_xml(xml, pages=PAGES))
-        if needs_xls(records) and "xls" in {file.format for file in release.files}:
+        workbooks = _files(release, "xls")
+        if needs_xls(records) and workbooks:
             xls = Path(directory) / "release.xls"
             try:
                 workbook = await esmis.download_release_file_async(
-                    int(release.id), format="xls", dest=xls
+                    int(release.id), name=workbooks[0].name, dest=xls
                 )
                 titles = read_block_titles(xls)
             except XippiosError:
@@ -350,7 +532,9 @@ async def _read(
                 if any(record.commodity_source == "xls" for record in records):
                     xls_url = str(workbook.meta.request["url"])
                     read.append(workbook.meta)
-    return Result(data=records, meta=_meta(downloaded, release, request, *read, xls_url=xls_url))
+                    notes.extend(_other_files(release, workbooks[0], by_name=False))
+    meta = _meta(downloaded, release, request, *read, xls_url=xls_url, notes=notes)
+    return Result(data=records, meta=meta)
 
 
 def _parsed[T](downloaded: Result[Downloaded], release: Release, parse: Callable[[], T]) -> T:
@@ -385,6 +569,8 @@ async def get_data_async(
     commodity: str | None = None,
     region: str | None = None,
     table: str | None = None,
+    release_id: int | None = None,
+    name: str | None = None,
 ) -> Result[list[WasdeRecord]]:
     """Every value of a month's WASDE tables, one record each, complete in itself.
 
@@ -395,10 +581,10 @@ async def get_data_async(
     the commodity is the block title of the release's XLS, else the report's layout
     (``commodity_source``). After the fetch, the filters keep the records whose
     ``_label`` equals them. Requests: the pages of ESMIS's list from the newest to one past
-    the month, 25 releases a page (2 for the last two years), at most 24, the release, the
-    XML, and the XLS for pages 12 to 15: 27 at most, 108 with 4 attempts each. A month
-    before July 2010 raises ``InvalidRequestError`` before anything is sent; a past month
-    without a WASDE gives the empty list and a note, a later one ``NotFoundError``.
+    the month, at most 24, the release, the XML, and the XLS for pages 12 to 15: 27 at most,
+    108 with 4 attempts each. ``release_id`` reads no list: 3 at most, 12. A month before
+    July 2010 raises ``InvalidRequestError`` before anything is sent; a past month without a
+    WASDE gives the empty list and a note, a later one ``NotFoundError``.
 
     Args:
         year: The report's year, e.g. ``2026``.
@@ -412,6 +598,17 @@ async def get_data_async(
             ``"World"``, ``"U.S."``; ``list_regions`` lists them.
         table: Keep the records whose ``table_label`` is this, e.g. ``"World Wheat Supply
             and Use"``; ``list_tables`` lists them.
+        release_id: The ESMIS id of the month's release to read, e.g. ``95546``, one of
+            November 2019's three, as ``list_releases`` gives it; the list is then not
+            walked. ``None`` (the default) reads the month's latest release with an XML
+            file. An id of another month or publication raises ``InvalidRequestError``
+            naming both dates.
+        name: The XML file to read, by its name as ``list_releases`` gives it, e.g.
+            ``"ORIGwasde-08-12-2013.xml"``, August 2013's original. ``None`` (the default)
+            reads the release's first XML file whose name marks no original or revision
+            (``ORIG…``, ``R1…``), else its first, and ``meta.notes`` names the others. A name
+            the release lacks, or of another format, raises ``InvalidRequestError`` naming
+            its files.
     """
     request: dict[str, object] = {
         "year": year,
@@ -419,12 +616,16 @@ async def get_data_async(
         "commodity": commodity,
         "region": region,
         "table": table,
+        "release_id": release_id,
+        "name": name,
     }
     result = await _read(
         year,
         month,
         request,
         lambda records: _on_layout([r for r in records if _kept(r, table, region)]),
+        release_id,
+        name,
     )
     kept = [
         record
@@ -436,18 +637,24 @@ async def get_data_async(
 
 
 async def list_tables_async(
-    year: int, month: int, *, search: str | None = None
+    year: int,
+    month: int,
+    *,
+    search: str | None = None,
+    release_id: int | None = None,
+    name: str | None = None,
 ) -> Result[list[WasdeTable]]:
     """The tables of a month's WASDE release, their titles as printed and as read.
 
     One row per distinct title of the month's records in the order of the file, read from
     the release's XML: 34 for October 2026, from ``"World and U.S. Supply and Use for
     Grains  1/"`` to the reliability tables. A row's ``table_label`` is what ``get_data``'s
-    ``table`` compares. Requests: the pages of ESMIS's list from the newest to one past the
-    month, 25 releases a page (2 for the last two years), at most 24, then the release and
-    the XML: 26 at most, 104 with 4 attempts each. A month before July 2010 raises
-    ``InvalidRequestError`` before anything is sent, a past month without a WASDE answers
-    the empty list with a note, and a month after the latest raises ``NotFoundError``.
+    ``table`` compares; ``release_id`` and ``name`` choose a release or a file as there.
+    Requests: the pages of ESMIS's list from the newest to one past the month, at most 24,
+    then the release and the XML: 26 at most, 104 with 4 attempts each. ``release_id`` reads
+    no list: 2 at most, 8. A month before July 2010 raises ``InvalidRequestError`` before
+    anything is sent, a past month without a WASDE answers the empty list with a note, and a
+    month after the latest raises ``NotFoundError``.
 
     Args:
         year: The report's year, e.g. ``2026``.
@@ -457,8 +664,20 @@ async def list_tables_async(
         search: Keep the rows where this text occurs, ignoring case, in the title as
             printed or as read, e.g. ``"wheat"``, ``"reliability"``; ``None`` (the
             default) keeps every row.
+        release_id: The ESMIS id of the month's release to read, e.g. ``95546``, one of
+            November 2019's three, as ``list_releases`` gives it; the list is then not
+            walked. ``None`` (the default) reads the month's latest release with an XML
+            file. An id of another month or publication raises ``InvalidRequestError``
+            naming both dates.
+        name: The XML file to read, by its name as ``list_releases`` gives it, e.g.
+            ``"ORIGwasde-08-12-2013.xml"``, August 2013's original. ``None`` (the default)
+            reads the release's first XML file whose name marks no original or revision
+            (``ORIG…``, ``R1…``), else its first, and ``meta.notes`` names the others. A name
+            the release lacks, or of another format, raises ``InvalidRequestError`` naming
+            its files.
     """
-    result = await _read(year, month, {"year": year, "month": month, "search": search}, _never)
+    request = _list_request(year, month, search, release_id, name)
+    result = await _read(year, month, request, _never, release_id, name)
     rows: dict[str, WasdeTable] = {}
     for record in result.data:
         rows.setdefault(
@@ -473,8 +692,20 @@ def _never(records: Sequence[WasdeRecord]) -> bool:
     return False
 
 
+def _list_request(
+    year: int, month: int, search: str | None, release_id: int | None, name: str | None
+) -> dict[str, object]:
+    """A list task's arguments as given, for ``meta.request``."""
+    return {"year": year, "month": month, "search": search, "release_id": release_id, "name": name}
+
+
 async def list_commodities_async(
-    year: int, month: int, *, search: str | None = None
+    year: int,
+    month: int,
+    *,
+    search: str | None = None,
+    release_id: int | None = None,
+    name: str | None = None,
 ) -> Result[list[WasdeCommodity]]:
     """The commodities of a month's WASDE release, as printed and as read, with their tables.
 
@@ -482,12 +713,13 @@ async def list_commodities_async(
     file, read from the release's XML, and for pages 12 to 15 the block titles of its XLS
     (``commodity_source`` ``"xls"``, else ``"layout"``): ``"CORN"`` is page 12's U.S. corn,
     ``"Corn"`` the world corn pages. A row's ``commodity_label`` is what ``get_data``'s
-    ``commodity`` compares, and its ``tables`` the tables that print it. Requests: the pages
-    of ESMIS's list from the newest to one past the month, 25 releases a page (2 for the
-    last two years), at most 24, the release, the XML and the XLS: 27 at most, 108 with 4
-    attempts each. A month before July 2010 raises ``InvalidRequestError`` before
-    anything is sent, a past month without a WASDE answers the empty list with a note, and
-    a month after the latest raises ``NotFoundError``.
+    ``commodity`` compares, and its ``tables`` the tables that print it; ``release_id`` and
+    ``name`` choose a release or a file as there. Requests: the pages of ESMIS's list from
+    the newest to one past the month, at most 24, the release, the XML and the XLS: 27 at
+    most, 108 with 4 attempts each. ``release_id`` reads no list: 3 at most, 12. A month
+    before July 2010 raises ``InvalidRequestError`` before anything is sent, a past month
+    without a WASDE answers the empty list with a note, and a month after the latest raises
+    ``NotFoundError``.
 
     Args:
         year: The report's year, e.g. ``2026``.
@@ -497,9 +729,20 @@ async def list_commodities_async(
         search: Keep the rows where this text occurs, ignoring case, in the commodity as
             printed or as read or in one of its tables, e.g. ``"rice"``, ``"soybean"``;
             ``None`` (the default) keeps every row.
+        release_id: The ESMIS id of the month's release to read, e.g. ``95546``, one of
+            November 2019's three, as ``list_releases`` gives it; the list is then not
+            walked. ``None`` (the default) reads the month's latest release with an XML
+            file. An id of another month or publication raises ``InvalidRequestError``
+            naming both dates.
+        name: The XML file to read, by its name as ``list_releases`` gives it, e.g.
+            ``"ORIGwasde-08-12-2013.xml"``, August 2013's original. ``None`` (the default)
+            reads the release's first XML file whose name marks no original or revision
+            (``ORIG…``, ``R1…``), else its first, and ``meta.notes`` names the others. A name
+            the release lacks, or of another format, raises ``InvalidRequestError`` naming
+            its files.
     """
-    request: dict[str, object] = {"year": year, "month": month, "search": search}
-    result = await _read(year, month, request, _on_layout)
+    request = _list_request(year, month, search, release_id, name)
+    result = await _read(year, month, request, _on_layout, release_id, name)
     rows: dict[tuple[str, str | None], WasdeCommodity] = {}
     for record in result.data:
         if record.commodity is None or record.commodity_label is None:
@@ -524,7 +767,12 @@ async def list_commodities_async(
 
 
 async def list_regions_async(
-    year: int, month: int, *, search: str | None = None
+    year: int,
+    month: int,
+    *,
+    search: str | None = None,
+    release_id: int | None = None,
+    name: str | None = None,
 ) -> Result[list[WasdeRegion]]:
     """The regions of a month's WASDE release, as printed and as read, with their tables.
 
@@ -532,11 +780,12 @@ async def list_regions_async(
     read from the release's XML, so a region printed with several indents or marks has a
     row for each: ``"World"``, ``"World  2/"`` and ``"World  3/"`` all read ``"World"``. A
     row's ``region_label`` is what ``get_data``'s ``region`` compares, and its ``tables``
-    the tables that print it. Requests: the pages of ESMIS's list from the newest to one
-    past the month, 25 releases a page (2 for the last two years), at most 24, then the
-    release and the XML: 26 at most, 104 with 4 attempts each. A month before July 2010
-    raises ``InvalidRequestError`` before anything is sent, a past month without a WASDE
-    answers the empty list with a note, and a month after the latest ``NotFoundError``.
+    the tables that print it; ``release_id`` and ``name`` choose a release or a file as
+    there. Requests: the pages of ESMIS's list from the newest to one past the month, at
+    most 24, then the release and the XML: 26 at most, 104 with 4 attempts each.
+    ``release_id`` reads no list: 2 at most, 8. A month before July 2010 raises
+    ``InvalidRequestError`` before anything is sent, a past month without a WASDE answers
+    the empty list with a note, and a month after the latest ``NotFoundError``.
 
     Args:
         year: The report's year, e.g. ``2026``.
@@ -546,8 +795,20 @@ async def list_regions_async(
         search: Keep the rows where this text occurs, ignoring case, in the region as
             printed or as read or in one of its tables, e.g. ``"china"``, ``"european
             union"``; ``None`` (the default) keeps every row.
+        release_id: The ESMIS id of the month's release to read, e.g. ``95546``, one of
+            November 2019's three, as ``list_releases`` gives it; the list is then not
+            walked. ``None`` (the default) reads the month's latest release with an XML
+            file. An id of another month or publication raises ``InvalidRequestError``
+            naming both dates.
+        name: The XML file to read, by its name as ``list_releases`` gives it, e.g.
+            ``"ORIGwasde-08-12-2013.xml"``, August 2013's original. ``None`` (the default)
+            reads the release's first XML file whose name marks no original or revision
+            (``ORIG…``, ``R1…``), else its first, and ``meta.notes`` names the others. A name
+            the release lacks, or of another format, raises ``InvalidRequestError`` naming
+            its files.
     """
-    result = await _read(year, month, {"year": year, "month": month, "search": search}, _never)
+    request = _list_request(year, month, search, release_id, name)
+    result = await _read(year, month, request, _never, release_id, name)
     rows: dict[str, WasdeRegion] = {}
     for record in result.data:
         if record.region is None or record.region_label is None:
@@ -612,28 +873,53 @@ async def list_releases_async(
     return Result(data=[_release(release) for release in answer.data], meta=meta)
 
 
+def _narrative_files(release: Release) -> list[ReleaseFile]:
+    """The files ``get_report_text`` reads in turn, the first XLS and PDF of ``_files``.
+
+    Those the release has: its PDF where its XLS holds no narrative, or where it has none.
+    """
+    return [*_files(release, "xls")[:1], *_files(release, "pdf")[:1]]
+
+
 async def _narrative(
-    release: Release, request: dict[str, object], *read: ResultMeta
+    release: Release,
+    request: dict[str, object],
+    *read: ResultMeta,
+    files: Sequence[ReleaseFile] | None = None,
+    notes: Sequence[str] = (),
 ) -> Result[list[str]]:
     """The release's narrative: its XLS's sheet ``WASDE Text``, else its PDF's pages.
 
-    The XLS where the release has one; its PDF where it has none, or where its XLS holds no
-    narrative and it has a PDF (https://github.com/xippios/sdk-usda-wasde/pull/5; sdk-core
-    ADR-0020 decision 4). Each file is downloaded into a temporary directory, which is
-    removed. ``read`` holds the ``meta`` of the answers read before, the release list's,
-    which date the answer with the file's (conventions §4).
+    ``files`` in turn, by default ``_narrative_files``: the XLS where the release has one; its
+    PDF where it has none, or where its XLS holds no narrative or only its placeholder
+    (``PLACEHOLDER``) and it has a PDF (https://github.com/xippios/sdk-usda-wasde/pull/5;
+    https://github.com/xippios/sdk-usda-wasde/issues/62; sdk-core ADR-0020 decision 4). The
+    placeholder answers where the release has no PDF, or where its PDF cannot be read, its
+    download or its reader refusing it, as 0.3.0 answered it, a note saying why: no call that
+    0.3.0 answered is refused. So too, by default, where the report's PDF cannot be read and
+    ESMIS lists another PDF before it, the file 0.3.0 read (``PASSED_OVER``), that file answers
+    with a note, and where it is refused too, its refusal stands, as in 0.3.0. Each file is
+    downloaded into a temporary directory, which is removed. ``read`` holds the ``meta`` of the
+    answers read before, the release list's or the release's, which date the answer with the
+    file's (conventions §4), and ``notes`` the releases not read, beside which the answer names
+    the files of the format not read.
     """
-    formats = {file.format for file in release.files}
+    kept = None
+    if files is None:
+        files = _narrative_files(release)
+        kept = next((file for file in release.files if file.format == "pdf"), None)
+    chosen, *then = files
+    placeholder: Callable[[str, XippiosError | None], Result[list[str]]] | None = None
     with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-") as directory:
-        if "xls" in formats:
+        if chosen.format == "xls":
             dest = Path(directory) / "release.xls"
             downloaded = await esmis.download_release_file_async(
-                int(release.id), format="xls", dest=dest
+                int(release.id), name=chosen.name, dest=dest
             )
             try:
                 rows = _parsed(downloaded, release, lambda: parse_wasde_xls(dest))
             except NotFoundError as error:
-                if "pdf" not in formats:
+                if not then:
                     raise NotFoundError(
                         f"{downloaded.meta.endpoint} of release {release.id} was downloaded "
                         f"and holds no narrative, and the release has no PDF file (its "
@@ -641,48 +927,133 @@ async def _narrative(
                         source=SOURCE,
                     ) from None
             else:
-                meta = _meta(downloaded, release, request, *read)
-                return Result(data=[row.text for row in rows], meta=meta)
+                found = [*notes, *_other_files(release, chosen)]
+                if not all(row.text.strip() == PLACEHOLDER for row in rows):
+                    meta = _meta(downloaded, release, request, *read, notes=found)
+                    return Result(data=[row.text for row in rows], meta=meta)
+                placeholder = _placeholder(rows, downloaded, release, request, read, found)
+                if not then:
+                    why = f"the release has no PDF file (its formats: {_formats(release)})"
+                    return placeholder(why, None)
+            chosen = then[0]
         pdf = Path(directory) / "release.pdf"
-        downloaded = await esmis.download_release_file_async(
-            int(release.id), format="pdf", dest=pdf
-        )
-        pages = _parsed(downloaded, release, lambda: parse_wasde_pdf(pdf))
-    meta = _meta(downloaded, release, request, *read)
+        try:
+            downloaded, pages = await _pdf(release, chosen, pdf)
+        except XippiosError as error:
+            if kept is None or kept.name == chosen.name:
+                if placeholder is None:
+                    raise
+                return placeholder("the PDF could not be read", error)
+            try:
+                downloaded, pages = await _pdf(release, kept, pdf)
+            except XippiosError as refusal:
+                if placeholder is None:
+                    raise refusal from None
+                return placeholder("the PDF could not be read", refusal)
+            why = (
+                f"{chosen.name} could not be read, so {kept.name}, which ESMIS lists before it, "
+                f"answers: {error}"
+            )
+            found = [*notes, *_other_files(release, kept), why]
+            meta = _meta(downloaded, release, request, *read, notes=found)
+            return Result(data=[page.text for page in pages], meta=meta)
+    meta = _meta(
+        downloaded, release, request, *read, notes=[*notes, *_other_files(release, chosen)]
+    )
     return Result(data=[page.text for page in pages], meta=meta)
 
 
-async def get_report_text_async(year: int, month: int) -> Result[list[str]]:
+async def _pdf(
+    release: Release, file: ReleaseFile, dest: Path
+) -> tuple[Result[Downloaded], list[WasdePdfPage]]:
+    """The release's PDF ``file`` downloaded to ``dest``, and its narrative pages."""
+    downloaded = await esmis.download_release_file_async(int(release.id), name=file.name, dest=dest)
+    return downloaded, _parsed(downloaded, release, lambda: parse_wasde_pdf(dest))
+
+
+def _placeholder(
+    rows: Sequence[WasdeXlsText],
+    workbook: Result[Downloaded],
+    release: Release,
+    request: dict[str, object],
+    read: Sequence[ResultMeta],
+    notes: Sequence[str],
+) -> Callable[[str, XippiosError | None], Result[list[str]]]:
+    """The answer of a workbook whose sheet holds only its placeholder, as 0.3.0 gave it.
+
+    Called with why the release's PDF did not answer instead, and the error that refused it,
+    which the answer's last note names.
+    """
+
+    def answer(why: str, error: XippiosError | None) -> Result[list[str]]:
+        note = (
+            f"{workbook.meta.endpoint}'s sheet {TEXT_SHEET!r} holds only its placeholder, and "
+            f"{why}, so the placeholder answers{f': {error}' if error else '.'}"
+        )
+        meta = _meta(workbook, release, request, *read, notes=[*notes, note])
+        return Result(data=[row.text for row in rows], meta=meta)
+
+    return answer
+
+
+async def get_report_text_async(
+    year: int, month: int, *, release_id: int | None = None, name: str | None = None
+) -> Result[list[str]]:
     r"""The narrative of a month's WASDE release, WAOB's commodity paragraphs, as text.
 
     Read from the release's XLS, sheet ``WASDE Text``: one string a row with text, as
-    printed, the first the report's number (``"WASDE - 676\r"``), 25 for October 2026. A
-    release without an XLS, or whose XLS holds no such sheet or no text in it while it has
-    a PDF, is read from its PDF: one string a page before the one headed Interagency
-    Commodity Estimates Committees, as pypdf extracts it; no figure comes from a PDF. The
-    release read is the month's latest with an XLS or a PDF. Requests: the pages of ESMIS's
-    list from the newest to one past the month, 25 releases a page (2 for the last two
-    years), at most 24, back to about 1982, the release, the file, and the PDF after such an
-    XLS: 27 at most, 108 with 4 attempts each. A past month without a WASDE
-    gives the empty list and a note; a later one, or one whose releases hold neither file,
+    printed, the first the report's number (``"WASDE - 676\r"``). A release without an XLS,
+    or whose XLS holds no such sheet or no text in it while it has a PDF, a placeholder
+    counting as none, is read from its PDF: one string a page before the one headed
+    Interagency Commodity Estimates Committees; no figure comes from a PDF. The release is
+    the month's latest with an XLS or a PDF. Requests: the pages of ESMIS's list from the
+    newest to one past the month, at most 24, the release, the file, the PDF after such an
+    XLS, and a revision PDF where the report's is refused: 28 at most, 112 with 4 attempts
+    each. ``release_id`` reads no list: 4 at most, 16. A past month without a WASDE gives
+    the empty list and a note; a later one, or one whose releases hold neither file,
     ``NotFoundError``; one before about 1982 ``InvalidRequestError``.
 
     Args:
         year: The report's year, e.g. ``2026``.
         month: The report's month, 1 to 12, e.g. ``10``. A file that the reader cannot read
             raises ``ValidationError`` after its download, naming the file.
+        release_id: The ESMIS id of the month's release to read, e.g. ``95659``, July 2010's,
+            as ``list_releases`` gives it; the list is then not walked. ``None`` (the
+            default) reads the month's latest release with an XLS or a PDF file. An id of
+            another month or publication raises ``InvalidRequestError`` naming both dates.
+        name: The XLS or PDF file to read first, by its name as ``list_releases`` gives it,
+            e.g. ``"R1wasde-07-11-2013.xls"``, July 2013's first revision; an XLS without a
+            narrative gives way to the release's PDF. ``None`` (the default) reads the
+            release's first XLS whose name marks no original, revision or special report
+            (``ORIG…``, ``R1…``, ``wasde-05-10-2001_wheat-revision.pdf``), else its first,
+            then its PDF chosen alike, and ``meta.notes`` names the others. A name the
+            release lacks, or of another format, raises ``InvalidRequestError`` naming its
+            files.
     """
     bounds = _month(year, month)
-    request: dict[str, object] = {"year": year, "month": month}
-    listed = await _releases(year, month, bounds)
-    if not listed.data:
-        return Result(data=[], meta=_none_in(year, month, listed.meta, request))
-    release = _carrying(
-        listed.data,
-        ("xls", "pdf"),
-        f"no WASDE release of {year}-{month:02d} has an XLS or PDF file",
-    )
-    return await _narrative(release, request, listed.meta)
+    period = f"{year}-{month:02d}"
+    request: dict[str, object] = {
+        "year": year,
+        "month": month,
+        "release_id": release_id,
+        "name": name,
+    }
+    releases, listed, sent = await _candidates(year, month, bounds, release_id)
+    if not releases:
+        return Result(data=[], meta=_none_in(year, month, listed, request))
+    if name is None:
+        release = _carrying(
+            releases,
+            ("xls", "pdf"),
+            f"no WASDE release of {period} has an XLS or PDF file",
+            sent=sent,
+        )
+        files = None
+    else:
+        release, chosen = _named(releases, name, ("xls", "pdf"), period, sent)
+        files = [chosen] if chosen.format == "pdf" else [chosen, *_files(release, "pdf")[:1]]
+    notes = _others(releases, release, period, ("xls", "pdf"))
+    return await _narrative(release, request, listed, files=files, notes=notes)
 
 
 get_data = sync(get_data_async)

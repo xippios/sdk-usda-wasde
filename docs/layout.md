@@ -48,8 +48,9 @@ scripts/
                    evidence of OBSERVED.md's note "November 2026, cell by cell"; no request
 tests/
   fixtures/        esmis's answers under esmis's wrapper names: release_find_by_identifier/,
-                   WASDE's release pages 0, 1 and 8, release_find_by_id/, and the XML, XLS and
-                   PDF downloads under the task that sends them, download_release_file/
+                   WASDE's release pages 0, 1 and 8, and pages 0 to 7 of 2026-11-27,
+                   release_find_by_id/, and the XML, XLS and PDF downloads under the task
+                   that sends them, download_release_file/
   fixtures/files/  wasde_xml/, wasde_xls/ and wasde_pdf/, the samples of each file kind
   test_parse.py    the XML reader on the samples: the record, its readings, where a
                    commodity and a region come from, and the fixed table against the block

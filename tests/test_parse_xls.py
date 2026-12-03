@@ -21,7 +21,7 @@ from xippios.core import NotFoundError, ValidationError
 
 from xippios.usda.wasde.models import WasdeXlsText
 from xippios.usda.wasde.parse import parse_wasde_xls
-from xippios.usda.wasde.parse.wasde_xls import TEXT_SHEET
+from xippios.usda.wasde.parse.wasde_xls import PLACEHOLDER, TEXT_SHEET
 
 SAMPLE = (
     Path(__file__).parent
@@ -117,6 +117,20 @@ def test_a_workbook_without_the_sheet_holds_no_narrative(tmp_path: Path) -> None
         "wasde.xls: the workbook has no sheet 'WASDE Text', which holds the narrative; its "
         "sheets: Revisions, Sheet2"
     )
+
+
+JULY_2010 = SAMPLE.parent / "2010_07_wasde_text.xls"
+"""July 2010's workbook cut to its sheet ``WASDE Text`` (``tests/fixtures/files/README.md``)."""
+
+
+def test_july_2010_s_sheet_holds_only_its_placeholder_which_is_read_as_text() -> None:
+    """Its one row, as xlrd reads it, is a placeholder sentence, ``PLACEHOLDER``, which the
+    parser answers as any text, as 0.3.0 did; ``get_report_text`` reads such a sheet as no
+    narrative (https://github.com/xippios/sdk-usda-wasde/issues/62)."""
+    assert sheet_rows(JULY_2010) == [(0, PLACEHOLDER)]
+    assert parse_wasde_xls(JULY_2010) == [
+        WasdeXlsText(sheet=TEXT_SHEET, row=0, text=PLACEHOLDER, report_month=None)
+    ]
 
 
 def test_a_sheet_without_text_holds_no_narrative(tmp_path: Path) -> None:
