@@ -5,11 +5,15 @@ names each documented choice that a caller cannot make with its public issue (co
 §2; sdk-core ADR-0060, decision 8; https://github.com/xippios/sdk-faostat/issues/58, part
 2). No page of the snapshot lists WASDE's choices in a form a test can read, as an OpenAPI
 document lists its parameters, so ``LEFT_OUT`` names them by their issues, and a choice that
-the README adds or drops fails here until ``LEFT_OUT`` follows it.
+the README adds or drops fails here until ``LEFT_OUT`` follows it. The README's counts of
+the month's tasks and of its lists are held against ``tasks.__all__``.
 """
 
+import inspect
 import re
 from pathlib import Path
+
+from xippios.usda.wasde import tasks
 
 ROOT = Path(__file__).resolve().parents[1]
 ISSUE = re.compile(r"https://github\.com/xippios/sdk-usda-wasde/issues/(\d+)")
@@ -21,6 +25,9 @@ LEFT_OUT = {
     34: "the release dates that WAOB's WASDE page prints",
 }
 """The choices the package leaves out, by the public issue that asks for each."""
+
+NUMBERS = ("two", "three", "four", "five", "six", "seven", "eight")
+"""The number words that a count of tasks in the README may take, from two."""
 
 
 def readme() -> list[str]:
@@ -70,3 +77,24 @@ def test_the_scope_names_every_choice_left_out() -> None:
     https://github.com/xippios/sdk-usda-wasde/issues/20)."""
     cited = {int(number) for item in left_out() for number in ISSUE.findall(item)}
     assert sorted(cited) == sorted(LEFT_OUT)
+
+
+def test_the_readme_counts_the_month_s_tasks_and_lists_as_tasks_holds_them() -> None:
+    """A count in the README is that of ``tasks.__all__``: the month's tasks are those that take
+    ``release_id``, its lists those that take ``search``, so a task added or dropped fails here
+    until each count follows it (https://github.com/xippios/sdk-usda-wasde/pull/87, finding 1).
+    """
+
+    def taking(argument: str) -> str:
+        count = sum(
+            argument in inspect.signature(getattr(tasks, name)).parameters for name in tasks.__all__
+        )
+        return NUMBERS[count - 2]
+
+    text = " ".join(" ".join(readme()).split())
+    words = "|".join(NUMBERS)
+    month = re.findall(rf"\b({words}) tasks of a month\b", text, re.IGNORECASE)
+    assert [word.lower() for word in month] == [taking("release_id")]
+    lists = re.findall(rf"\b({words}) lists\b", text, re.IGNORECASE)
+    assert lists
+    assert {word.lower() for word in lists} == {taking("search")}

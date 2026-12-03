@@ -107,6 +107,34 @@ def test_a_page_agrees_with_its_sheet(number: int) -> None:
     assert sum(page.different.values()) == 0
 
 
+NOTES_OF_PAGE_14 = 364
+"""Page 14's notes compared in the samples before its subtitle stood among them: the table's
+note, its title's mark and the marks of its row labels, 2.5 a value."""
+
+
+@pytest.mark.parametrize("text", [" (Milled Basis)", ""])
+def test_page_14_s_subtitle_is_compared_with_the_one_the_sheet_prints(text: str) -> None:
+    """Each record's subtitle among its notes, beside the one that the sheet prints over the
+    table, a note more for each of the 148 values. A subtitle is a cell that prints one of the
+    XML's, as a footer is, so the sheet's subtitle changed or emptied stands beside none, on
+    each value, and each file prints its own alone
+    (https://github.com/xippios/sdk-usda-wasde/issues/76).
+
+    The changed sheet is an input of the test, not an answer from ESMIS.
+    """
+    subtitle = " (Rough Equivalent of Rough and Milled Rice)"
+    (page,) = [p for p in load_script().compare(sample("sr14"), XLS) if p.number == 14]
+    assert page.compared["note"] == NOTES_OF_PAGE_14 + 148
+    assert page.different["note"] == 0
+    changed = compare_changed("sr14", 14, (6, 0), text)
+    assert changed.compared["note"] == NOTES_OF_PAGE_14 + 148
+    assert changed.different["note"] == 148
+    first = next(d for d in changed.differences if ", note: " in d)
+    assert first.endswith(f"note: the XML (None, {subtitle.strip()!r}), the workbook None")
+    assert subtitle in changed.only_xml
+    assert (text in changed.only_xls) is bool(text)
+
+
 def test_the_workbook_alone_prints_the_block_titles() -> None:
     (page,) = [p for p in load_script().compare(sample("sr14"), XLS) if p.number == 14]
     assert page.only_xls == ["TOTAL RICE", "Total", "LONG-GRAIN RICE", "MEDIUM & SHORT-GRAIN RICE"]

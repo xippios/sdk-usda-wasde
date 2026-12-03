@@ -37,7 +37,10 @@ On each page it compares
   on page 12), or the head's, where the table prints no other of its kind;
 - **the notes**: the record's footnotes with the notes that the marks of the sheet's cells call,
   read from the footer nearest below the value, or above it as on page 35. A footer is a cell that
-  prints one of the XML's.
+  prints one of the XML's. Where the record's ``unit`` is empty, as on page 14, the sheet's
+  subtitle nearest above the value follows them, with the notes of its marks: a subtitle is a
+  cell that prints one of the XML's, as a footer is
+  (https://github.com/xippios/sdk-usda-wasde/issues/76).
 
 It lists the texts that one of the files prints alone, fillers left out, and counts the values
 whose printed digits the cell's number does not keep (``824.20`` is ``824.2`` there). A value
@@ -87,6 +90,7 @@ LABELS = (
 )
 """The record's texts that head its value, in the record's order, in which its notes stand."""
 FOOTER = re.compile(r"sub_report_footer\d*")
+SUBTITLE = re.compile(r"sub_report_subtitle\d*")
 STARS = re.compile(r"(?<!\S)\*+")
 PAGE = re.compile(r"\d+$")
 SHEET = re.compile(r"Page (\d+)")
@@ -333,6 +337,12 @@ def compare_page(
         if FOOTER.fullmatch(name)
     }
     footed = [row for (row, column), text in cells.items() if column == 0 and text in footers]
+    subtitles = {
+        _text(text)
+        for node in element.iter()
+        for name, text in node.attrib.items()
+        if SUBTITLE.fullmatch(name)
+    }
     texts = [_labels(record) for record in records]
     known: dict[str, set[str]] = defaultdict(set)
     for labels in texts:
@@ -362,6 +372,10 @@ def compare_page(
         ours: list[Note] = [(note.mark, note.text) for note in record.footnotes]
         theirs: list[Note] = [(None, notes[None])] if None in notes else []
         theirs += [(mark, notes.get(mark.strip("/"))) for mark in called]
+        subtitle = _head(cells, place, subtitles, range(place[0])) if record.unit is None else None
+        if subtitle is not None:
+            printed = cells[subtitle].strip()
+            theirs += [(None, printed), *((m, notes.get(m.strip("/"))) for m in marks(printed))]
         for mine, other in zip_longest(ours, theirs):
             page.compare("note", mine == other, place, mine, other)
     return page
