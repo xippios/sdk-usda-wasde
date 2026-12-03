@@ -111,8 +111,9 @@ def test_every_value_attribute_and_nothing_else_gives_a_record(case: str) -> Non
 def test_the_record_holds_no_page_element_and_no_matrix() -> None:
     """Complete in itself, in the order of sdk-core ADR-0060, decision 7's record: each
     field under upstream's name with its text, a reading beside it under ``_number`` or
-    ``_label`` (conventions §3), and where a value was read from the table's title, its
-    ``_source``. ``page_title`` is the title the page prints, never its element's name."""
+    ``_label`` (conventions §3), and where a value was read from the table's title or the
+    XLS, its ``_source``. ``page_title`` is the title the page prints, never its element's
+    name."""
     assert list(WasdeRecord.model_fields) == [
         "page_title",
         "page_title_number",
@@ -135,6 +136,7 @@ def test_the_record_holds_no_page_element_and_no_matrix() -> None:
         "statistic",
         "unit",
         "unit_label",
+        "unit_source",
         "value",
         "value_number",
         "footnotes",
@@ -166,6 +168,7 @@ def test_a_world_record_is_complete_in_itself() -> None:
         "statistic": None,
         "unit": "(Million Metric Tons)",
         "unit_label": "(Million Metric Tons)",
+        "unit_source": None,
         "value": "180.41",
         "value_number": Decimal("180.41"),
     }

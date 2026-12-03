@@ -53,6 +53,7 @@ from xippios.usda.wasde.parse import (
     read_block_titles,
 )
 from xippios.usda.wasde.parse.wasde_pdf import HEADING
+from xippios.usda.wasde.parse.wasde_xls import UNIT_PAGES
 from xippios.usda.wasde.parse.wasde_xml import LAYOUT
 
 pytestmark = [pytest.mark.live, pytest.mark.anyio]
@@ -152,7 +153,8 @@ async def test_list_releases_live() -> None:
 
 
 def test_get_data_live(latest: Latest) -> None:
-    """The latest month's records, pages 12 to 15 named from its XLS."""
+    """The latest month's records, pages 12 to 15 named from its XLS, and every U.S. page
+    with the units its XLS prints, from the one download of the XLS."""
     result = latest.data
     assert result.data
     assert result.meta.endpoint.endswith(".xml")
@@ -162,6 +164,9 @@ def test_get_data_live(latest: Latest) -> None:
     on_layout = [record for record in result.data if record.table_label in LAYOUT]
     assert on_layout
     assert {record.commodity_source for record in on_layout} == {"xls"}
+    united = {int(r.page_title.rsplit("-", 1)[-1]) for r in result.data if r.unit_source == "xls"}
+    assert united == set(UNIT_PAGES), "the XLS prints each U.S. page's values as the XML does"
+    assert not [note for note in result.meta.notes if note.startswith("The units of")]
 
 
 def test_parse_wasde_xml_live(latest: Latest) -> None:
