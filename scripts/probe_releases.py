@@ -1,7 +1,7 @@
 """Find the months in which the form of WASDE's XML changed, and read what no probe has read.
 
-``parse.wasde_xml`` knows three forms of a month's XML, those of July 2010, of October 2014 and
-of October 2026, and refuses any other (https://github.com/xippios/sdk-usda-wasde/issues/19).
+``parse.wasde_xml`` knows four forms of a month's XML, each named after the month of a sample
+that holds it, and refuses any other (https://github.com/xippios/sdk-usda-wasde/issues/19).
 Which month has which form stands in no document of upstream, so one run of this script reads:
 
 - page 8 of ESMIS's list of WASDE's releases, which holds 2010 and 2011, 1 request;
@@ -26,8 +26,9 @@ URL, the bytes, the sha256 and the UTC time it was complete), and each recorded 
 ``DIR/fixtures/``. A line a file says what the reader gives or refuses and which form the file
 has, and the last lines the two months of each change. The run stops at the first request that
 fails and is not sent again: a folder that holds a manifest, which the run writes first, is
-refused. ``--from DIR`` reads the kept files again without a request. Run from the repository
-root::
+refused. ``--from DIR`` reads the kept files again without a request. The run of 2026-12-03
+found a form between July 2010's and October 2014's, so three changes
+(``docs/upstream/OBSERVED.md``, "Older and revised files"). Run from the repository root::
 
     uv run python scripts/probe_releases.py --keep .local/probe
     uv run python scripts/probe_releases.py --from .local/probe
@@ -107,8 +108,8 @@ SPAN_2014 = (
     Probe(95596, "2015-09", "wasde-09-11-2015.xml"),
     Probe(95595, "2015-10", "wasde-10-09-2015.xml"),
 )
-"""The months from October 2014, the last read of the second form, to October 2015, the first
-read of today's, as page 6 of ESMIS's list of 2026-11-27 names them."""
+"""The months from October 2014, the last read of its form, to October 2015, the first read of
+today's, before the run of 2026-12-03, as page 6 of ESMIS's list of 2026-11-27 names them."""
 
 LIST_PATH = "/api/v1/release/findByIdentifier/wasde"
 LIST_PAGE = 8
@@ -165,9 +166,10 @@ def form_of(path: Path) -> Form:
 
 
 def known_forms() -> dict[str, Form]:
-    """The three forms the reader knows, each by the month of the samples that hold it."""
+    """The four forms the reader knows, each by the month of the samples that hold it."""
     return {
         "July 2010": form_of(SAMPLES / "2010_07_sr18_sr35_sr36_sr37.xml"),
+        "April 2011": form_of(SAMPLES / "2011_04_sr35_sr36_sr37.xml"),
         "October 2014": form_of(SAMPLES / "2014_10_sr18_sr35_sr36_sr37.xml"),
         "October 2026": form_of(SAMPLES / "sr08_sr35_sr36.xml")
         | form_of(SAMPLES / "sr12_sr37.xml"),
@@ -199,8 +201,8 @@ async def bisect(
 
     Each time the month in the middle of the widest gap between two neighbours of different
     forms is read, until no such gap holds a month or ``FILES_A_CHANGE`` files were read. One
-    change among eleven months takes four at most; a third form between the two leaves two
-    changes, of which four files may leave months open.
+    change among eleven months takes four at most; a form between those of the two ends leaves
+    two changes, of which four files may leave months open.
     """
     found = {0: ends[0], months - 1: ends[1]}
     for _ in range(FILES_A_CHANGE):
@@ -320,8 +322,9 @@ class Run:
         found = await bisect(len(span), ends, lambda position: self.download(span[position]))
         lines = []
         for a, b in changes(found):
-            still = f", {b - a - 1} months between them unread" if b - a > 1 else ""
-            lines.append(f"the form changes between {span[a].month} and {span[b].month}{still}")
+            unread = ", ".join(probe.month for probe in span[a + 1 : b])
+            line = f"the form changes between {span[a].month} and {span[b].month}"
+            lines.append(f"{line}, unread between them: {unread}" if unread else line)
         return lines
 
     async def whole(self) -> None:
