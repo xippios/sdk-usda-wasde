@@ -119,6 +119,23 @@ def test_a_workbook_without_the_sheet_holds_no_narrative(tmp_path: Path) -> None
     )
 
 
+JULY_2010 = SAMPLE.parent / "2010_07_wasde_text.xls"
+"""July 2010's workbook cut to its sheet ``WASDE Text`` (``tests/fixtures/files/README.md``)."""
+
+
+def test_july_2010_s_sheet_holds_only_its_placeholder_and_no_narrative() -> None:
+    """Its one row, as xlrd reads it, is a placeholder sentence, which counts as no narrative,
+    so a task reads the release's PDF (https://github.com/xippios/sdk-usda-wasde/issues/62)."""
+    placeholder = "This is worksheet is a placeholder for the textual portion of the WASDE Report"
+    assert sheet_rows(JULY_2010) == [(0, placeholder)]
+    with pytest.raises(NotFoundError) as caught:
+        parse_wasde_xls(JULY_2010)
+    assert str(caught.value) == (
+        f"wasde.xls: the workbook's sheet 'WASDE Text' holds only its placeholder, "
+        f"{placeholder!r}, and no narrative; its sheets: WASDE Text"
+    )
+
+
 def test_a_sheet_without_text_holds_no_narrative(tmp_path: Path) -> None:
     path = workbook(tmp_path, {TEXT_SHEET: {(3, 0): " "}, "Page 8": {}})
     with pytest.raises(NotFoundError, match="sheet 'WASDE Text' holds no text"):

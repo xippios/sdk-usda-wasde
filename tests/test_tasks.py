@@ -20,6 +20,13 @@ the XLS (``wasde1026_xls.json``), whose body is the six-sheet sample
 ``get_report_text`` replays release 95659 of 2010-07 (``release_find_by_id/95659.json``)
 and the download of its PDF, whole (``download_release_file/wasde-07-09-2010_pdf.json``).
 Every tool is called end to end through the MCP server.
+
+The months that name a release or a file replay WASDE's release pages 0 to 7 as
+xippios-usda-esmis recorded them on 2026-11-27 (``wasde_2026_11_27_page0.json`` to
+``page7.json``, byte for byte) and page 8 of 2026-12-03 (``wasde_page8.json``), release 95621
+of 2013-08 (``release_find_by_id/95621.json``, xippios-usda-esmis's recording, byte for byte),
+its XML without a prefix (``download_release_file/wasde-08-12-2013_xml.json``, a sample of page
+37) and the three releases of 2019-11 (``release_find_by_id/95544.json`` to ``95546.json``).
 """
 
 import dataclasses
@@ -85,6 +92,14 @@ XLS = f"{ESMIS}/sites/default/release-files/796099/wasde1026.xls"
 FILES_2010 = f"{ESMIS}/sites/default/release-files/3t945q76s/3n203z415"
 PDF_2010 = f"{FILES_2010}/8c97kq758/wasde-07-09-2010.pdf"
 XLS_2010 = f"{FILES_2010}/jh343s72z/wasde-07-09-2010.xls"
+XLS_SAMPLE_2010 = FILES / "wasde_xls" / "2010_07_wasde_text.xls"
+SAMPLE_2013 = FILES / "wasde_xml" / "2013_08_sr37.xml"
+RELEASE_2013 = f"{ESMIS}/api/v1/release/findById/95621"
+FILES_2013 = f"{ESMIS}/sites/default/release-files/3t945q76s/bk128b299"
+XML_2013 = f"{FILES_2013}/wm117p338/wasde-08-12-2013.xml"
+ORIGINAL_2013 = f"{FILES_2013}/tx31qj070/ORIGwasde-08-12-2013.xml"
+NOVEMBER_2019 = ["95545", "95546", "95544"]
+"""The three releases of 2019-11-08, all at noon, in the order of ESMIS's page 3."""
 RELEASES = "esmis_api_release_findByIdentifier"
 OCTOBER_PRINTED = datetime(2026, 10, 9, 12, 0)
 """The October 2026 release's ``release_datetime`` as printed, its ``+0000`` dropped."""
@@ -150,11 +165,12 @@ def test_the_tasks_take_year_and_month_first_and_the_rest_by_keyword() -> None:
         signature = inspect.signature(getattr(tasks, name))
         return str(signature.replace(return_annotation=inspect.Signature.empty))
 
-    lists = "(year: int, month: int, *, search: str | None = None)"
+    chosen = "release_id: int | None = None, name: str | None = None"
+    lists = f"(year: int, month: int, *, search: str | None = None, {chosen})"
     assert {name: arguments(name) for name in tasks.__all__} == {
         "get_data": "(year: int, month: int, *, commodity: str | None = None, "
-        "region: str | None = None, table: str | None = None)",
-        "get_report_text": "(year: int, month: int)",
+        f"region: str | None = None, table: str | None = None, {chosen})",
+        "get_report_text": f"(year: int, month: int, *, {chosen})",
         "list_commodities": lists,
         "list_regions": lists,
         "list_releases": "(*, since: datetime.date | None = None, "
@@ -192,7 +208,8 @@ MOST_BESIDE_THE_WALK = {
     "list_regions": 2,
     "get_report_text": 3,
 }
-"""The requests a month's task sends beside its walk: the release and each file it can read."""
+"""The requests a month's task sends beside its walk: the release and each file it can read,
+all that it sends where ``release_id`` names the release."""
 
 ATTEMPTS = RetryPolicy().max_attempts
 """The attempts of each request, core's default ``RetryPolicy``, which xippios-usda-esmis's
@@ -210,9 +227,11 @@ def test_a_month_s_description_states_the_walk_s_bound(name: str) -> None:
     that grows by one with every 25 releases, and the most it spends counts the retries
     (conventions §8; sdk-core ADR-0061, decision 8)."""
     description = described(name)
-    most = esmis.WALK_PAGES + MOST_BESIDE_THE_WALK[name]
+    beside = MOST_BESIDE_THE_WALK[name]
+    most = esmis.WALK_PAGES + beside
     assert f"at most {esmis.WALK_PAGES}," in description
     assert f": {most} at most, {most * ATTEMPTS} with {ATTEMPTS} attempts each." in description
+    assert f"``release_id`` reads no list: {beside} at most, {beside * ATTEMPTS}." in description
     assert "July 2010)" not in description, "no count of pages that a release moves"
     assert "each tried up to" not in description, "the retries are counted, not named"
 
@@ -399,7 +418,7 @@ def test_an_xls_whose_titles_are_not_read_names_no_xls_url(
     ],
 )
 def test_get_data_s_filters_compare_the_labels(
-    replay_fixture: ReplayFixture, filters: dict[str, str], count: int, xls_read: bool
+    replay_fixture: ReplayFixture, filters: dict[str, Any], count: int, xls_read: bool
 ) -> None:
     """Equality with the record's ``_label``, after the fetch; a filter nothing matches is []."""
     *_, xls = replay_october(replay_fixture, "wasde1026_xml_sr14", "wasde1026_xls")
@@ -585,6 +604,8 @@ def test_a_month_before_july_2010_is_refused_before_anything_is_sent(
         "it does not read (https://github.com/xippios/sdk-usda-wasde/issues/31). Nothing was "
         "sent."
     )
+    with pytest.raises(InvalidRequestError, match=r"^2010-06 is before July 2010"):
+        task(2010, 6, release_id=95660, name="wasde-06-10-2010.txt")
     assert respx_mock.calls.call_count == 0
 
 
@@ -940,6 +961,317 @@ def test_a_month_without_an_xls_or_a_pdf_is_refused_naming_its_formats() -> None
     )
 
 
+def replay_list(replay_fixture: ReplayFixture, pages: int) -> list[respx.Route]:
+    """WASDE's release pages 0 to ``pages - 1``, each at its recorded URL.
+
+    Pages 0 to 7 as xippios-usda-esmis recorded them on 2026-11-27, byte for byte, and page 8
+    as recorded here on 2026-12-03, 704 releases on both days. A walk to 2019-11 reads pages
+    0 to 4, page 4's newest release being of 2018; a walk to 2013-08 pages 0 to 8.
+    """
+    cases = [f"wasde_2026_11_27_page{page}" for page in range(8)] + ["wasde_page8"]
+    return [
+        replay_fixture("release_find_by_identifier", case, match_params=["page"])
+        for case in cases[:pages]
+    ]
+
+
+def page_urls(pages: int) -> list[list[str]]:
+    """The URL each of the first ``pages`` pages of the list was asked for at, once each."""
+    return [[f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page={page}"] for page in range(pages)]
+
+
+def releases_of_page_7() -> dict[str, Release]:
+    """The releases of the list's page 7 of 2026-11-27, July 2013's and August 2013's among
+    them, as esmis parses them and this package projects them, by id.
+
+    Each release parsed here is an input of the test, not an answer from ESMIS.
+    """
+    fixture = load_fixture(FIXTURES / "release_find_by_identifier" / "wasde_2026_11_27_page7.json")
+    body = json.loads(fixture.response.content)
+    listed = TypeAdapter(ReleaseResults).validate_python(body).results
+    return {release.id: tasks._release(release) for release in listed}
+
+
+def test_a_file_named_orig_or_r1_is_passed_over_where_a_plain_one_stands() -> None:
+    """Of a release's files of a format, the plain ones come first in ESMIS's order, then those
+    named ``ORIG…`` or ``R1…``: the first is the one a task reads without ``name``
+    (https://github.com/xippios/sdk-usda-wasde/issues/20). July 2013's plain workbook is the
+    last of its three (``docs/upstream/OBSERVED.md``, "The files of a month with several"), so
+    the rule needs no exception for it."""
+    releases = releases_of_page_7()
+
+    def names(release: str, format: str) -> list[str]:
+        return [file.name for file in tasks._files(releases[release], format)]
+
+    assert names("95621", "xml") == ["wasde-08-12-2013.xml", "ORIGwasde-08-12-2013.xml"]
+    assert names("95621", "xls") == ["wasde-08-12-2013.xls", "ORIGwasde-08-12-2013.xls"]
+    assert names("95621", "pdf") == ["wasde-08-12-2013.pdf", "ORIGwasde-08-12-2013.pdf"]
+    assert names("95622", "xml") == ["wasde-07-11-2013.xml"]
+    assert names("95622", "xls") == [
+        "wasde-07-11-2013.xls",
+        "ORIGwasde-07-11-2013.xls",
+        "R1wasde-07-11-2013.xls",
+    ]
+    assert names("95622", "pdf") == [
+        "wasde-07-11-2013.pdf",
+        "R1wasde-07-11-2013.pdf",
+        "ORIGwasde-07-11-2013.pdf",
+    ]
+    assert names("95622", "txt") == []
+
+
+def test_an_original_alone_is_read_where_no_plain_file_stands() -> None:
+    """Release 95621 with its plain XML left out: its original is then the first.
+
+    The release built here is an input of the test, not an answer from ESMIS.
+    """
+    august = releases_of_page_7()["95621"]
+    files = [file for file in august.files if file.name != "wasde-08-12-2013.xml"]
+    original = august.model_copy(update={"files": files})
+    assert [file.name for file in tasks._files(original, "xml")] == ["ORIGwasde-08-12-2013.xml"]
+
+
+def test_august_2013_answers_from_its_file_without_a_prefix(replay_fixture: ReplayFixture) -> None:
+    """Release 95621 lists ``ORIGwasde-08-12-2013.xml`` before ``wasde-08-12-2013.xml``, and
+    the task reads the second, where 0.3.0 read the first, the same bytes
+    (``docs/upstream/OBSERVED.md``, "Older and revised files"): the records are those of the
+    file 0.3.0 downloaded, and ``meta.endpoint`` names the file read. The walk reads pages 0
+    to 8, then the release and the file."""
+    pages = replay_list(replay_fixture, 9)
+    release = replay_fixture("release_find_by_id", "95621")
+    download = replay_fixture("download_release_file", "wasde-08-12-2013_xml")
+    result = tasks.get_data(2013, 8)
+    assert result.data == parse_wasde_xml(SAMPLE_2013), "the records of the replayed body"
+    assert (result.meta.endpoint, result.meta.vintage) == ("wasde-08-12-2013.xml", "95621")
+    assert result.meta.request == {"year": 2013, "month": 8, "release_id": 95621, "url": XML_2013}
+    assert result.meta.notes == [
+        "Release 95621 lists 2 XML files: wasde-08-12-2013.xml was read, not "
+        "ORIGwasde-08-12-2013.xml; name reads another."
+    ]
+    assert [sent_urls(page) for page in pages] == page_urls(9)
+    assert (sent_urls(release), sent_urls(download)) == ([RELEASE_2013], [XML_2013])
+
+
+def original_of_august_2013(replay_fixture: ReplayFixture) -> respx.Route:
+    """NOT RECORDED: the recorded download of ``wasde-08-12-2013.xml`` served at the URL of
+    ``ORIGwasde-08-12-2013.xml``, which ESMIS answers alike, the two being one file, byte for
+    byte (``docs/upstream/OBSERVED.md``, "The files of a month with several"; conventions
+    §10, kind 3)."""
+    return replay_fixture("download_release_file", "wasde-08-12-2013_xml", url=ORIGINAL_2013)
+
+
+def test_august_2013_s_original_answers_by_its_name(replay_fixture: ReplayFixture) -> None:
+    """``name`` reaches the file that the rule passes over, and the note names the other."""
+    replay_list(replay_fixture, 9)
+    release = replay_fixture("release_find_by_id", "95621")
+    original = original_of_august_2013(replay_fixture)
+    result = tasks.get_data(2013, 8, name="ORIGwasde-08-12-2013.xml")
+    assert result.data == parse_wasde_xml(SAMPLE_2013)
+    assert result.meta.endpoint == "ORIGwasde-08-12-2013.xml"
+    assert result.meta.request == {
+        "year": 2013,
+        "month": 8,
+        "release_id": 95621,
+        "name": "ORIGwasde-08-12-2013.xml",
+        "url": ORIGINAL_2013,
+    }
+    assert result.meta.notes == [
+        "Release 95621 lists 2 XML files: ORIGwasde-08-12-2013.xml was read, not "
+        "wasde-08-12-2013.xml; name reads another."
+    ]
+    assert (sent_urls(release), sent_urls(original)) == ([RELEASE_2013], [ORIGINAL_2013])
+
+
+def test_a_release_named_by_its_id_is_read_without_the_list(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """Two requests here, the release by its id and its XML, and no page of the list: the
+    release is read by ``esmis.get_release``, whose answer esmis's cache gives the download's
+    lookup again."""
+    release = replay_fixture("release_find_by_id", "95621")
+    download = replay_fixture("download_release_file", "wasde-08-12-2013_xml")
+    result = tasks.get_data(2013, 8, release_id=95621)
+    assert result.data == parse_wasde_xml(SAMPLE_2013)
+    assert (result.meta.endpoint, result.meta.vintage) == ("wasde-08-12-2013.xml", "95621")
+    assert result.meta.request == {"year": 2013, "month": 8, "release_id": 95621, "url": XML_2013}
+    assert (sent_urls(release), sent_urls(download)) == ([RELEASE_2013], [XML_2013])
+    assert respx_mock.calls.call_count == 2
+
+
+def latest_xml(release_id: str) -> str:
+    """The URL of a release of 2019-11's ``latest.xml``, as its recording lists it."""
+    fixture = load_fixture(FIXTURES / "release_find_by_id" / f"{release_id}.json")
+    (release,) = json.loads(fixture.response.content)["results"]
+    (url,) = [url for url in release["files"] if url.endswith("/latest.xml")]
+    return str(url)
+
+
+def test_november_2019_names_the_releases_not_taken(replay_fixture: ReplayFixture) -> None:
+    """Page 3 lists 95545, 95546 and 95544, all of 2019-11-08 at noon: the task reads the
+    first, as 0.3.0 does, and ``meta.notes`` names the two others. Their XML is one file, byte
+    for byte (``docs/upstream/OBSERVED.md``), so the records are the same whichever answers.
+
+    NOT RECORDED: October 2026's recorded XML download served at release 95545's
+    ``latest.xml``; the test asserts what was sent and what the answer names (conventions
+    §10, kind 3).
+    """
+    pages = replay_list(replay_fixture, 5)
+    release = replay_fixture("release_find_by_id", "95545")
+    download = replay_fixture("download_release_file", "wasde1026_xml", url=latest_xml("95545"))
+    result = tasks.get_data(2019, 11)
+    assert (result.meta.endpoint, result.meta.vintage) == ("latest.xml", "95545")
+    assert result.meta.notes == [
+        "ESMIS lists 3 WASDE releases in 2019-11: release 95545 (2019-11-08) was read, not "
+        "release 95546 (2019-11-08) or release 95544 (2019-11-08); release_id reads another."
+    ]
+    assert [sent_urls(page) for page in pages] == page_urls(5)
+    assert sent_urls(release) == [f"{ESMIS}/api/v1/release/findById/95545"]
+    assert sent_urls(download) == [latest_xml("95545")]
+
+
+@pytest.mark.parametrize("release_id", NOVEMBER_2019)
+def test_each_release_of_november_2019_answers_by_its_id(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter, release_id: str
+) -> None:
+    """The release ESMIS answers for the id, and no note on the others: the list is not read.
+
+    NOT RECORDED: October 2026's recorded XML download served at the release's
+    ``latest.xml``; the test asserts what was sent and what the answer names (conventions
+    §10, kind 3).
+    """
+    release = replay_fixture("release_find_by_id", release_id)
+    download = replay_fixture("download_release_file", "wasde1026_xml", url=latest_xml(release_id))
+    result = tasks.get_data(2019, 11, release_id=int(release_id))
+    assert (result.meta.endpoint, result.meta.vintage) == ("latest.xml", release_id)
+    assert result.meta.request == {
+        "year": 2019,
+        "month": 11,
+        "release_id": int(release_id),
+        "url": latest_xml(release_id),
+    }
+    assert result.meta.notes == []
+    assert sent_urls(release) == [f"{ESMIS}/api/v1/release/findById/{release_id}"]
+    assert sent_urls(download) == [latest_xml(release_id)]
+    assert respx_mock.calls.call_count == 2
+
+
+def workbook_of_july_2010(respx_mock: respx.MockRouter) -> respx.Route:
+    """NOT RECORDED: the sample of July 2010's workbook, its sheet ``WASDE Text`` copied from
+    the file downloaded on 2026-11-27 (``tests/fixtures/files/README.md``), served in memory
+    at that file's URL, as the recorded XLS download serves October 2026's sample
+    (conventions §10, kind 3)."""
+    return respx_mock.get(XLS_2010).mock(
+        return_value=httpx.Response(200, content=XLS_SAMPLE_2010.read_bytes())
+    )
+
+
+def test_july_2010_s_text_is_its_pdf_s(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """Release 95659's workbook holds only its placeholder in ``WASDE Text``, so the PDF
+    answers, pages 1 to 5, where 0.3.0 answered the placeholder
+    (https://github.com/xippios/sdk-usda-wasde/issues/62)."""
+    release = replay_fixture("release_find_by_id", "95659")
+    workbook = workbook_of_july_2010(respx_mock)
+    pdf = replay_fixture("download_release_file", "wasde-07-09-2010_pdf")
+    result = tasks.get_report_text(2010, 7, release_id=95659)
+    assert result.data == [page.text for page in parse_wasde_pdf(PDF_SAMPLE)]
+    assert len(result.data) == 5
+    assert (result.meta.endpoint, result.meta.vintage) == ("wasde-07-09-2010.pdf", "95659")
+    assert result.meta.request == {"year": 2010, "month": 7, "release_id": 95659, "url": PDF_2010}
+    assert sent_urls(release) == [RELEASE_2010], "esmis's cache answers the files' lookups"
+    assert (sent_urls(workbook), sent_urls(pdf)) == ([XLS_2010], [PDF_2010])
+
+
+READ_BY_ID = "ESMIS's release was read by its id, and no file was requested."
+
+
+def test_a_release_of_another_month_is_refused_with_both_dates(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A refusal after the release's lookup says what was sent (conventions §5)."""
+    release = replay_fixture("release_find_by_id", "95621")
+    with pytest.raises(InvalidRequestError) as caught:
+        tasks.get_data(2013, 7, release_id=95621)
+    assert str(caught.value) == (
+        "release 95621 is the WASDE of 2013-08-12, not of 2013-07: pass year=2013 and month=8 "
+        f"with it. {READ_BY_ID}"
+    )
+    assert sent_urls(release) == [RELEASE_2013]
+
+
+def another_publication(respx_mock: respx.MockRouter) -> respx.Route:
+    """NOT RECORDED: release 796099's recorded answer with its title, identifier and agency
+    those of another publication, ``Dry Whey - Central U.S.`` of AMS as xippios-usda-esmis
+    recorded that publication's releases on 2026-11-27, for a release ESMIS was not recorded
+    answering by its id (conventions §10, kind 4)."""
+    fixture = load_fixture(FIXTURES / "release_find_by_id" / "796099.json")
+    body = json.loads(fixture.response.content)
+    body["results"][0].update(
+        title="Dry Whey - Central U.S.", identifier=["AMS_1045"], agency_acronym="AMS"
+    )
+    return respx_mock.get(RELEASE).mock(return_value=httpx.Response(200, json=body))
+
+
+@pytest.mark.parametrize("task", MONTH_TASKS)
+def test_a_release_of_another_publication_is_refused_with_both_dates(
+    respx_mock: respx.MockRouter, task: Callable[..., Any]
+) -> None:
+    release = another_publication(respx_mock)
+    with pytest.raises(InvalidRequestError) as caught:
+        task(2026, 10, release_id=796099)
+    assert str(caught.value) == (
+        "release 796099 is no WASDE release: ESMIS lists it as 'Dry Whey - Central U.S.' "
+        f"(AMS_1045) of 2026-10-09, where the WASDE of 2026-10 was asked for. {READ_BY_ID}"
+    )
+    assert sent_urls(release) == [RELEASE]
+    assert respx_mock.calls.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("task", "name", "refusal"),
+    [
+        (
+            tasks.get_data,
+            "wasde-08-12-2013.txt",
+            "no WASDE release of 2013-08 that was read has a file named "
+            "'wasde-08-12-2013.txt': release 95621 (2013-08-12) has ORIGwasde-08-12-2013.xls, "
+            "ORIGwasde-08-12-2013.pdf, wasde-08-12-2013.pdf, ORIGwasde-08-12-2013.xml, "
+            "wasde-08-12-2013.xls, wasde-08-12-2013.xml.",
+        ),
+        (
+            tasks.list_tables,
+            "wasde-08-12-2013.pdf",
+            "wasde-08-12-2013.pdf is release 95621's PDF file, and this task reads an XML "
+            "file, of which the release has ORIGwasde-08-12-2013.xml, wasde-08-12-2013.xml.",
+        ),
+        (
+            tasks.get_report_text,
+            "wasde-08-12-2013.xml",
+            "wasde-08-12-2013.xml is release 95621's XML file, and this task reads an XLS or "
+            "PDF file, of which the release has ORIGwasde-08-12-2013.xls, "
+            "ORIGwasde-08-12-2013.pdf, wasde-08-12-2013.pdf, wasde-08-12-2013.xls.",
+        ),
+    ],
+    ids=["unknown", "a-pdf-for-the-xml", "an-xml-for-the-narrative"],
+)
+def test_a_name_the_task_cannot_read_is_refused_with_the_release_s_files(
+    replay_fixture: ReplayFixture,
+    respx_mock: respx.MockRouter,
+    task: Callable[..., Any],
+    name: str,
+    refusal: str,
+) -> None:
+    """An unknown ``name`` is refused with the release's files, and one of a format the task
+    does not read with those of the formats it reads, before any file is requested."""
+    release = replay_fixture("release_find_by_id", "95621")
+    with pytest.raises(InvalidRequestError) as caught:
+        task(2013, 8, release_id=95621, name=name)
+    assert str(caught.value) == f"{refusal} {READ_BY_ID}"
+    assert sent_urls(release) == [RELEASE_2013]
+    assert respx_mock.calls.call_count == 1
+
+
 type McpCase = tuple[str, dict[str, Any], list[str], Callable[[Any], bool]]
 """A tool's task name, its arguments, the downloads it replays beside page 0 and release
 796099, and a check of its answer."""
@@ -1025,6 +1357,20 @@ async def test_every_tool_end_to_end(
 
 def test_every_task_is_tested_through_the_mcp_server() -> None:
     assert {case[0] for case in MCP_CASES} == set(tasks.__all__)
+
+
+@pytest.mark.anyio
+async def test_a_release_and_a_file_are_named_through_the_mcp_server(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """``release_id`` and ``name`` reach the tool: the original of August 2013, no page read."""
+    replay_fixture("release_find_by_id", "95621")
+    original_of_august_2013(replay_fixture)
+    arguments = {"year": 2013, "month": 8, "release_id": 95621, "name": "ORIGwasde-08-12-2013.xml"}
+    payload = await mcp_call(server, "usda_wasde_get_data", arguments)
+    assert payload["meta"]["endpoint"] == "ORIGwasde-08-12-2013.xml"
+    assert payload["meta"]["request"]["url"] == ORIGINAL_2013
+    assert respx_mock.calls.call_count == 2
 
 
 @pytest.mark.anyio
