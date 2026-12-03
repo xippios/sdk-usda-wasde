@@ -27,10 +27,11 @@ tables, of which this parser reads one cell, the report month.
 A file xlrd cannot open as an XLS raises ``ValidationError``, as does a cell of
 ``WASDE Text`` that holds anything but text, or text in a column after the first: a
 layout the parser does not know. A workbook without the sheet, or whose sheet holds no
-text or only its placeholder, raises ``NotFoundError`` naming its sheets: it holds no
-narrative, which the release's PDF may hold. The placeholder is the one row of July 2010's
-sheet, ``PLACEHOLDER`` (``docs/upstream/OBSERVED.md``, "Block titles in older workbooks";
-https://github.com/xippios/sdk-usda-wasde/issues/62). ESMIS lists other workbooks as the
+text, raises ``NotFoundError`` naming its sheets: it holds no narrative, which the
+release's PDF may hold. July 2010's sheet holds one row, a placeholder sentence in place of
+the narrative, ``PLACEHOLDER``, which the parser answers as it answers any text and
+``get_report_text`` reads as no narrative
+(https://github.com/xippios/sdk-usda-wasde/issues/62). ESMIS lists other workbooks as the
 XLS of some releases, revision tables in 2001 to 2008 (``OBSERVED.md``), and the parser
 does not know which older report workbooks carry the sheet.
 """
@@ -62,7 +63,7 @@ TEXT_SHEET = "WASDE Text"
 """The sheet that holds the narrative, as the workbook names it."""
 PLACEHOLDER = "This is worksheet is a placeholder for the textual portion of the WASDE Report"
 """The text of the one row of July 2010's sheet ``WASDE Text``, as printed, in place of the
-narrative: a sheet whose rows hold this alone holds no narrative."""
+narrative, which the parser answers as a row's text."""
 _PAGE_SHEET = re.compile(r"Page \d+")
 MONTH_NAMES = (
     "January",
@@ -142,12 +143,6 @@ def _rows(path: Path) -> list[WasdeXlsText]:
                 f"sheets: {', '.join(sheets)}",
                 source=SOURCE,
             )
-        if all(record.text.strip() == PLACEHOLDER for record in records):
-            raise NotFoundError(
-                f"{FILE_KIND}: the workbook's sheet {TEXT_SHEET!r} holds only its placeholder, "
-                f"{PLACEHOLDER!r}, and no narrative; its sheets: {', '.join(sheets)}",
-                source=SOURCE,
-            )
     return records
 
 
@@ -162,8 +157,7 @@ def parse_wasde_xls(path: str | PathLike[str]) -> list[WasdeXlsText]:
 
     Raises:
         NotFoundError: The workbook has no sheet ``WASDE Text``, or the sheet holds no
-            text or only its placeholder, ``PLACEHOLDER``: the file holds no narrative; the
-            message names its sheets.
+            text: the file holds no narrative; the message names its sheets.
         ValidationError: The file is no workbook xlrd reads (any error xlrd raises on it,
             its class and text named), or a cell of the sheet holds something other than
             text, or text after the first column; the message names the row and the

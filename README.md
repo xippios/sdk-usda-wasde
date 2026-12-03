@@ -22,11 +22,15 @@ the record reads the block titles of the same release's XLS, and where the XLS d
 one for each table a fixed table of the report's layout, which the package writes by hand
 (sdk-core ADR-0060, decision 7, amendment 2026-11-29). The narrative is read from the XLS's
 sheet `WASDE Text`, and from the PDF's narrative pages, text only, where the release has no
-XLS, or its XLS has no such sheet, no text in it or only its placeholder, as July 2010's has. A
-task reads the month's latest release that carries the file kind, and of its files of that kind
-the first that ESMIS lists whose name starts with neither `ORIG` nor `R1`, else the first, so in
-August 2013 the revision's XML, `wasde-08-12-2013.xml`, the same bytes as the original's
-`ORIGwasde-08-12-2013.xml`; `release_id` and `name` name another release or file. A documented
+XLS, or its XLS has no such sheet, no text in it or only its placeholder, as July 2010's has;
+where such a PDF cannot be read, the placeholder answers, with a note. A task reads the month's
+latest release that carries the file kind, and of its files of that kind the first that ESMIS
+lists whose name marks no original, revision or special report, else the first: a name that
+starts with `ORIG` or `R1`, or that runs on after `wasde-MM-DD-YYYY` before its extension. So in
+August 2013 it reads the revision's XML, `wasde-08-12-2013.xml`, the same bytes as the
+original's `ORIGwasde-08-12-2013.xml`, and in May 2001 the report's PDF, `wasde-05-10-2001.pdf`,
+listed after `wasde-05-10-2001_wheat-revision.pdf`; `release_id` and `name` name another
+release or file. A documented
 choice that a caller cannot make yet stands here with its public issue (sdk-core ADR-0060,
 decision 8):
 
@@ -131,8 +135,9 @@ gives, reads that release by its id and walks no list, 3 requests at most where 
 take 27, and an id of another month or of another publication is refused with both dates;
 `name` reads the file of that name, `get_data(2013, 8, name="ORIGwasde-08-12-2013.xml")` the
 original of August 2013, and a name the release lacks is refused with its files. Where the walk
-finds several releases in the month, as on 2019-11-08, or the release several files of the kind
-read, `meta.notes` names those not read, and `meta.endpoint` names the file that answered.
+finds several releases in the month with a file of the kind read, as on 2019-11-08, or the
+release several files of that kind, `meta.notes` names those not read, and `meta.endpoint`
+names the file that answered.
 `get_report_text` answers the narrative as text, from the XLS's sheet `WASDE Text`, or from the
 PDF's narrative pages for a release without an XLS or whose XLS has no such sheet, no text in it
 or only its placeholder; no figure is ever read from a PDF. `meta.vintage` of every

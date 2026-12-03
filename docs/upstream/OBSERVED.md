@@ -767,8 +767,20 @@ of 2001 and 2008, cotton TXT files of January to April 1996
 (`ORIGwasde-07-11-2013.pdf`, `R1wasde-07-11-2013.pdf`) and the original of August 2013
 (`ORIGwasde-08-12-2013.xml`), and `Pages_from_wasde-06-22-1984-2.pdf`.
 
+Six releases list a revision or a special report's PDF before the report's own PDF, named
+`wasde-<mm>-<dd>-<yyyy>.pdf`: 95776 (2001-05-10) `wasde-05-10-2001_wheat-revision.pdf`, 95763
+(2002-05-10) `wasde-05-10-2002_broilers_revision.pdf`, 95757 (2002-11-12)
+`wasde-11-12-2002_China_wheat_revision.pdf`, 95733 (2004-11-12)
+`wasde-11-12-2004_China_cotton_ending_stocks.pdf`, 95714 (2006-06-09)
+`wasde-06-09-2006_revision.pdf` and 95713 (2006-07-12)
+`wasde-07-12-2006_China_rice_revision.pdf`. Releases 95777 (2001-05-09) and 95717
+(2006-03-13) list such files alone, and no release lists a workbook of the report beside a
+revision workbook.
+
 Observed: 2026-10-28, in the 703 releases of `list_releases("wasde")`, every page of
-the list, and the snapshot's `New_WASDE_Filename_Format.pdf`; recording
+the list, and 2026-11-27, in the 704 releases of the 29 pages that the note "The order of
+the pages", above, names, for the order of the revision files; the snapshot's
+`New_WASDE_Filename_Format.pdf`; recording
 `tests/fixtures/release_find_by_identifier/wasde_page0.json`, the `wasde<mm><yy>` and
 `v2` names and the `latest.*` files of 2024-11-08.
 
