@@ -10,13 +10,19 @@ Every sample is written by `scripts/cut_sample.py` from one download of the file
 prints its row below; Kept says what of the file it holds. The download is
 xippios-usda-esmis's `download_release_file`, or, where the run records the download's
 fixture, one GET by core's `send_once` through this package's client after
-xippios-usda-esmis's `get_release` read the release.
+xippios-usda-esmis's `get_release` read the release. `--file` cuts a file that was
+downloaded before, and its row gives the URL, the sha256 and the time of that download.
 
-- `wasde_xml/` holds verbatim cuts of the October 2026 release's XML: the file's leading
-  bytes up to and including the root's opening tag, the pages kept (`<srNN>` to
-  `</srNN>`, each with the line break and indent before it), the root's closing tag, all
-  as the file has them; a sample is named after the pages it keeps. Each parses to the
-  same records as those pages of the whole file.
+- `wasde_xml/` holds verbatim cuts of a release's XML: the file's leading bytes up to and
+  including the root's opening tag, the pages kept (`<srNN>` to `</srNN>`, each with the
+  line break and indent before it), the root's closing tag, all as the file has them. A
+  sample is named after the pages it keeps, and each parses to the same records as those
+  pages of the whole file. Nine are October 2026's. `2010_07_...` and `2014_10_...` keep
+  pages 18 and 35 to 37 of July 2010 (release 95659) and October 2014 (release 95607), the
+  two older forms, behind their month: the first writes its elements in a namespace, and
+  both state the titles of pages 35 to 37 on the page's first table. They are cut from the
+  files that `scripts/probe_releases.py` downloaded on 2026-11-27
+  (`docs/upstream/OBSERVED.md`, "Older and revised files").
 - `wasde_xls/` holds the October 2026 release's XLS cut to six sheets, `WASDE Text` (the
   narrative), `Page 8` (whose first cell prints the report month) and `Page 12` to
   `Page 15` (whose block titles name the tables' commodities): a binary workbook
@@ -49,5 +55,7 @@ bytes and sha256 (sdk-core ADR-0020, amendment 2026-11-18, point a);
 | `wasde_xml/sr14.xml` | 796099 | https://esmis.nal.usda.gov/sites/default/release-files/796099/wasde1026.xml | 3569419 | 85e67ec8e8ec8eb98462596a4e784c170534630108cd51f4f42037756a9e50b9 | sr14 | 2026-11-27T07:44:38Z |
 | `wasde_xml/sr15.xml` | 796099 | https://esmis.nal.usda.gov/sites/default/release-files/796099/wasde1026.xml | 3569419 | 85e67ec8e8ec8eb98462596a4e784c170534630108cd51f4f42037756a9e50b9 | sr15 | 2026-11-27T07:44:38Z |
 | `wasde_xml/sr17.xml` | 796099 | https://esmis.nal.usda.gov/sites/default/release-files/796099/wasde1026.xml | 3569419 | 85e67ec8e8ec8eb98462596a4e784c170534630108cd51f4f42037756a9e50b9 | sr17 | 2026-11-27T07:44:38Z |
+| `wasde_xml/2010_07_sr18_sr35_sr36_sr37.xml` | 95659 | https://esmis.nal.usda.gov/sites/default/release-files/3t945q76s/3n203z415/6t053g38w/wasde-07-09-2010.xml | 3719364 | e32c2378a008cf9fe5f6ba2861863c0cd78f5e89587a2abb56caa57c577908ed | sr18, sr35, sr36, sr37 | 2026-11-27T07:53:09Z |
+| `wasde_xml/2014_10_sr18_sr35_sr36_sr37.xml` | 95607 | https://esmis.nal.usda.gov/sites/default/release-files/3t945q76s/vh53ww03h/t435gd24k/wasde-10-10-2014.xml | 2082761 | db9cea77ef6a98b434bb6a09ee71698a24b68b66af28bf27787f622c51308e68 | sr18, sr35, sr36, sr37 | 2026-11-27T07:53:28Z |
 | `wasde_xls/wasde_text_page_8_page_12_page_13_page_14_page_15.xls` | 796099 | https://esmis.nal.usda.gov/sites/default/release-files/796099/wasde1026.xls | 354304 | 5beb5732b587807d10a12fddf58c1c1120a08891bef4f361a346ab68a7906025 | sheets WASDE Text, Page 8, Page 12, Page 13, Page 14, Page 15, copied cell by cell (values and types, no formatting) into a workbook written with xlwt | 2026-11-27T07:44:26Z |
 | `wasde_pdf/wasde-07-09-2010.pdf` | 95659 | https://esmis.nal.usda.gov/sites/default/release-files/3t945q76s/3n203z415/8c97kq758/wasde-07-09-2010.pdf | 152211 | 8a4f13b3cd90e2ba92ddf368d6966691f9bcde94ae6705282f2cdac6161ce18e | the whole file | 2026-10-28T19:29:27Z |

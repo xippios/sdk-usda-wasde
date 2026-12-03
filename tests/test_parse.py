@@ -1,14 +1,16 @@
 """Parser tests on the XML samples of ``tests/fixtures/files/wasde_xml/`` (sdk-core ADR-0020).
 
-Each sample is a verbatim cut of the October 2026 release's file that keeps whole pages
-(``tests/fixtures/files/README.md``), and the XLS sample the same release's workbook cut to
-six sheets. The tests assert the record's shape and the labels the file prints, never a
-size: the fields and their readings, where a commodity and a region come from, the fixed
-table of the layout against the block titles that ``docs/upstream/OBSERVED.md`` lists and
-against the XLS sample, the footnotes and their texts, the value with
-its number, the reliability records and their carried unit, and that every value
-attribute of a sample, and nothing else, gives a record. The refusals are tested on small
-XML texts written in the test, never on a fixture file.
+Each sample is a verbatim cut of a release's file that keeps whole pages
+(``tests/fixtures/files/README.md``): nine of October 2026's, and one each of July 2010's and
+October 2014's, the two older forms, whose names start with their month. The XLS sample is
+October 2026's workbook cut to six sheets. The tests assert the record's shape and the labels
+the file prints, never a size: the fields and their readings, where a commodity and a region
+come from, the fixed table of the layout against the block titles that
+``docs/upstream/OBSERVED.md`` lists and against the XLS sample, the footnotes and their texts,
+the value with its number, the reliability records and their carried unit, that every value
+attribute of a sample, and nothing else, gives a record, and for the two older forms where
+pages 35 to 37 state their title, month and notes. The refusals are tested on small XML texts
+written in the test or on a sample changed in it, never on a fixture file.
 """
 
 import json
@@ -42,10 +44,19 @@ STATISTICS = {
     "below_final",
     "above_final",
 }
+STATISTICS_2010 = {
+    "average_percent",
+    "average_difference",
+    "max_below",
+    "max_above",
+    "below_final",
+    "above_final",
+}
 VALUE_ATTRIBUTE = re.compile(
-    r"(?:m\d+_)?cell_value\d+|wb_value|(?:root_mean_square_error|confidence_interval|average"
-    r"|smallest|largest|below_final|above_final)\d*"
+    rf"(?:m\d+_)?cell_value\d+|wb_value|(?:{'|'.join(STATISTICS | STATISTICS_2010)})\d*"
 )
+FIRST_FORM = "2010_07_sr18_sr35_sr36_sr37"
+SECOND_FORM = "2014_10_sr18_sr35_sr36_sr37"
 PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
 """The sample that holds each of pages 12 to 15."""
 OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
@@ -60,8 +71,10 @@ def titled(case: str, table: str) -> list[WasdeRecord]:
     return [record for record in records(case) if record.table_label == table]
 
 
-def test_the_samples_are_the_nine_cuts() -> None:
+def test_the_samples_are_the_eleven_cuts() -> None:
     assert CASES == [
+        FIRST_FORM,
+        SECOND_FORM,
         "sr08_sr35_sr36",
         "sr09_sr16",
         "sr11_sr24",
@@ -437,6 +450,102 @@ def test_the_reliability_rows_give_one_record_per_statistic() -> None:
     assert {r.unit for r in corn} == {"Million Bushels"}
 
 
+@pytest.mark.parametrize(
+    ("case", "number", "month", "titles"),
+    [
+        (
+            FIRST_FORM,
+            484,
+            "July 2010",
+            [
+                "Reliability of July Projections",
+                "Reliability of July Projections (Continued)",
+                "Reliability of United States July Projections 1/",
+            ],
+        ),
+        (
+            SECOND_FORM,
+            534,
+            "October 2014",
+            [
+                "Reliability of October Projections 1/",
+                "Reliability of October Projections (Continued)",
+                "Reliability of United States October Projections 1/",
+            ],
+        ),
+    ],
+    ids=["July 2010", "October 2014"],
+)
+def test_an_older_form_s_reliability_pages_take_their_titles_from_their_first_item(
+    case: str, number: int, month: str, titles: list[str]
+) -> None:
+    """Until October 2014 a reliability page's ``<Report>`` holds its name alone, and its first
+    table the page's title, month and the table's title; the page's other tables take them."""
+    reliability = [r for r in records(case) if r.statistic is not None]
+    assert list(dict.fromkeys(r.table for r in reliability)) == titles
+    assert list(dict.fromkeys(r.page_title for r in reliability)) == [
+        f"WASDE - {number} - {page}" for page in (35, 36, 37)
+    ]
+    assert {r.page_title_number for r in records(case)} == {number}
+    assert {r.report_month for r in records(case)} == {month}
+    united_states = [r for r in reliability if r.table.startswith("Reliability of United States")]
+    assert {"CORN", "Beef", "Eggs", "Milk"} <= {r.commodity for r in united_states}
+
+
+def test_an_older_form_s_notes_stand_on_the_records_of_their_page() -> None:
+    """``page1_notes`` on page 35, ``footnote`` on page 36 and the last table's
+    ``sub_report_footer`` on page 37, as ``sub_report_footer`` states them from October 2015."""
+    first, second, third = (
+        next(r for r in records(SECOND_FORM) if r.page_title == f"WASDE - 534 - {page}")
+        for page in (35, 36, 37)
+    )
+    assert (first.footnotes[0].on, first.footnotes[0].mark) == ("table", None)
+    assert (first.footnotes[0].text or "").startswith("Note: Tables on pages 35-37 present")
+    assert first.footnotes[1] == WasdeFootnote(on="table", mark="1/", text=None), "as printed"
+    assert second.footnotes == [], "page 36's two notes carry a mark, and its first row none"
+    assert third.footnotes[0].mark == "1/"
+    assert (third.footnotes[0].text or "").startswith("See pages 35 and 36 for record of")
+    milk = [r for r in records(FIRST_FORM) if r.commodity == "Milk"]
+    assert (milk[0].footnotes[0].text or "").startswith("See pages 35 and 36"), "the last table"
+
+
+def test_the_first_form_s_statistics_are_read_under_their_own_names() -> None:
+    """July 2010 prints an average in percent and one in the table's unit, and the largest
+    difference on each side, which its workbook heads with the same unit."""
+    reliability = [r for r in records(FIRST_FORM) if r.statistic is not None]
+    assert {r.statistic for r in reliability} == STATISTICS_2010
+    corn = [r for r in reliability if r.commodity == "CORN" and r.attribute == "Production"]
+    assert [(r.statistic, r.value, r.unit) for r in corn] == [
+        ("average_percent", "7.2", None),
+        ("average_difference", "546", "Million Bushels"),
+        ("max_below", "-1,172", "Million Bushels"),
+        ("max_above", "2,034", "Million Bushels"),
+        ("below_final", "17", None),
+        ("above_final", "12", None),
+    ]
+
+
+def test_the_first_form_s_namespace_is_left_out() -> None:
+    """July 2010 writes every element in the namespace ``wasde`` and names a page with
+    ``name``; its page 18 reads as October 2014's does."""
+    tables = [
+        {
+            (r.table, r.commodity, r.commodity_source, r.unit)
+            for r in records(case)
+            if r.statistic is None
+        }
+        for case in (FIRST_FORM, SECOND_FORM)
+    ]
+    assert tables[0] == tables[1]
+    ((table, *read),) = tables[0]
+    assert (label(table), read) == (
+        "World Wheat Supply and Use",
+        ["Wheat", "title", "(Million Metric Tons)"],
+    )
+    argentina = [r for r in records(FIRST_FORM) if r.region_label == "Argentina"]
+    assert argentina[0].market_year == "2008/09"
+
+
 def test_the_us_pages_state_no_unit() -> None:
     assert {r.unit for r in records("sr14")} == {None}
     assert {r.unit for r in titled("sr11_sr24", "U.S. Wheat Supply and Use")} == {None}
@@ -514,12 +623,74 @@ def test_a_file_that_is_not_well_formed_is_refused(tmp_path: Path) -> None:
         parse_wasde_xml(path)
 
 
-def test_another_root_is_refused(tmp_path: Path) -> None:
-    """As July 2010's file is, its root in a namespace (``docs/upstream/OBSERVED.md``).
-
-    The root written here is an input of the test, not an answer from ESMIS.
-    """
+@pytest.mark.parametrize(
+    "root",
+    [
+        '<Report Name="other"></Report>',
+        '<Report name="wasde" xmlns="another"></Report>',
+        '<Report Name="wasde" version="2"></Report>',
+    ],
+    ids=["another name", "another namespace", "an attribute more"],
+)
+def test_another_root_is_refused(tmp_path: Path, root: str) -> None:
+    """The root written here is an input of the test, not an answer from ESMIS."""
     path = tmp_path / "other.xml"
-    path.write_text('<Report Name="other"></Report>')
+    path.write_text(root)
     with pytest.raises(ValidationError, match='not <Report Name="wasde">'):
+        parse_wasde_xml(path)
+
+
+def changed(tmp_path: Path, old: str, new: str) -> Path:
+    """The October 2014 sample with one text changed, in the first place that holds it.
+
+    The file written here is an input of the test, not an answer from ESMIS.
+    """
+    path = tmp_path / "wasde.xml"
+    text = (SAMPLES / f"{SECOND_FORM}.xml").read_text(encoding="utf-8-sig")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "refused"),
+    [
+        (
+            ' page1_notes="',
+            ' page1_remarks="',
+            "sr35 table1: unknown attribute 'page1_remarks' on <table1>",
+        ),
+        (
+            ' ReportDate="October 2014"',
+            "",
+            r"sr35: neither the page's <Report> nor its first item states \['Report_Month'\]",
+        ),
+        (
+            ' Textbox1="October 2014"',
+            ' Textbox1="Percent"',
+            "sr37: 'Textbox1' on <table1> reads 'Percent', not a month",
+        ),
+        (
+            ' sub_report_header="WASDE - 534 - 36"',
+            "",
+            r"sr36: neither the page's <Report> nor its first item states \['page_title'\]",
+        ),
+    ],
+    ids=["another name", "no month", "a text that is no month", "no page title"],
+)
+def test_a_reliability_page_of_a_form_not_known_is_refused_naming_what_differs(
+    tmp_path: Path, old: str, new: str, refused: str
+) -> None:
+    """The whole file is refused, so a month is never answered with a part of its pages.
+
+    The file changed here is an input of the test, not an answer from ESMIS.
+    """
+    with pytest.raises(ValidationError, match=refused):
+        parse_wasde_xml(changed(tmp_path, old, new))
+
+
+def test_a_statistic_of_a_name_not_known_is_refused(tmp_path: Path) -> None:
+    """The file changed here is an input of the test, not an answer from ESMIS."""
+    path = changed(tmp_path, ' smallest="', ' least="')
+    with pytest.raises(ValidationError, match="sr35 table1: unknown attribute 'least' on <region"):
         parse_wasde_xml(path)

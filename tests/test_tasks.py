@@ -409,11 +409,11 @@ LARGEST_TABLE = "Reliability of October Projections"
 
 
 def sample_tables() -> dict[str, list[Any]]:
-    """The records of the nine XML samples by ``table_label``, the XLS sample's block titles
-    read, as ``get_data`` reads a month and its ``table`` keeps one table."""
+    """The records of October 2026's nine XML samples by ``table_label``, the XLS sample's block
+    titles read, as ``get_data`` reads a month and its ``table`` keeps one table."""
     titles = read_block_titles(XLS_SAMPLE)
     tables: dict[str, list[Any]] = {}
-    for sample in sorted((FILES / "wasde_xml").glob("*.xml")):
+    for sample in sorted((FILES / "wasde_xml").glob("sr*.xml")):
         for record in parse_wasde_xml(sample, block_titles=titles):
             tables.setdefault(record.table_label, []).append(record)
     return tables
