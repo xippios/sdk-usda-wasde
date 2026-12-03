@@ -497,3 +497,20 @@ def test_a_unit_s_mark_gives_the_record_its_footnote() -> None:
 def test_without_units_the_us_pages_state_none() -> None:
     """The default reads no unit: as 0.3.0 read them, a U.S. value has none."""
     assert {(record.unit, record.unit_source) for record in sample("sr14")} == {(None, None)}
+
+
+def test_a_record_as_0_3_0_dumps_it_validates_without_unit_source() -> None:
+    """A record of 0.3.0's fields, which hold no ``unit_source``, still makes a record.
+
+    ``WasdeRecord(**fields)``, ``model_validate`` and ``model_validate_json`` of a record as
+    0.3.0 dumps it stand in 0.3.0's released signature: the field is added with a default,
+    ``None``, so none of the three breaks (sdk-core ADR-0012).
+    """
+    before = sample("sr14")[0]
+    fields = before.model_dump(exclude={"unit_source"})
+    dumped = before.model_dump_json(exclude={"unit_source"})
+    assert "unit_source" not in fields
+    assert "unit_source" not in dumped
+    assert WasdeRecord(**fields) == before
+    assert WasdeRecord.model_validate(fields) == before
+    assert WasdeRecord.model_validate_json(dumped) == before
