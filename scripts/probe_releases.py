@@ -6,33 +6,36 @@ Which month has which form stands in no document of upstream, so one run of this
 
 - page 8 of ESMIS's list of WASDE's releases, which holds 2010 and 2011, 1 request;
 - the nine files of ``PROBES``, 2 requests each, the release and the file, and once more each
-  of the three releases of November 2019, whose answer is recorded first (``RECORDED``);
+  of the three releases of November 2019, read before its file (``NOVEMBER_2019``);
 - and by bisection at most four files for each of the two changes, 2 requests each: between
   July 2010 and July 2011, whose releases that page lists, and between October 2014 and October
   2015 (``SPAN_2014``). The four months at the ends were read before.
 
 That is ``LIMIT``, 38 requests without a key, which the run checks before each file and never
-passes. The answers that stay as fixtures, the list's page and the three releases of November
-2019, are sent by core's ``send_once`` through this package's client, once each and never
-retried, since core's recorder needs the exchange, which no task of xippios-usda-esmis returns
-(conventions §10; sdk-core ADR-0066, decision 3). Every other request, each file among them,
-is xippios-usda-esmis's ``download_release_file`` (conventions §2; sdk-core ADR-0021), which
-reads the release again, and whose client sends each up to 4 times where it fails in transit
-or meets a 429 or a 5xx: ``ATTEMPTS``, 140, counts them all. Its cache answers the lookups of
-July 2013's release after the first within 300 seconds, so a run usually sends 3 requests
-fewer.
+passes. Every request goes through xippios-usda-esmis's tasks, ``list_releases`` for the list's
+page, ``get_release`` for a release and ``download_release_file`` for a file, which reads the
+release again, and through nothing of this package, so that esmis's limiter alone paces ESMIS
+(conventions §2 and §6; sdk-core ADR-0021, decision 1; sdk-core ADR-0033, decision 1). Esmis's
+client sends each up to 4 times where it fails in transit or meets a 429 or a 5xx:
+``ATTEMPTS``, 152, counts them all. Its cache answers a release read again within 300
+seconds, the second read of each release of November 2019 and the lookups of July 2013's
+release after the first, so a run usually sends 6 requests fewer.
+
+The run records no fixture. The list's page and the three releases of November 2019 that the
+run of 2026-12-03 recorded through this package's own client stay as recorded, and a new
+recording of an ESMIS exchange waits for a public route through xippios-usda-esmis, since this
+package's own client sends nothing to ESMIS and no task of esmis returns the exchange.
 
 ``--keep DIR`` runs it once. Each file is written to DIR as it arrives, as
 ``<release>_<name>``, with its line of ``manifest.tsv`` (the month, the release, the name, the
-URL, the bytes, the sha256 and the UTC time it was complete), and each recorded answer under
-``DIR/fixtures/``. A line a file says what the reader gives or refuses and which form the file
-has, and the last lines the two months of each change. The run stops at the first request that
-fails and is not sent again: a folder that holds a manifest, which the run writes first, is
-refused. ``--from DIR`` reads the kept files again without a request. The run of 2026-12-03
-found a form between July 2010's and October 2014's, so three changes
-(``docs/upstream/OBSERVED.md``, "Older and revised files"); it sent the three files of
-November 2019 through this package's client, after their releases, 35 requests. Run from the
-repository root::
+URL, the bytes, the sha256 and the UTC time it was complete). A line a file says what the
+reader gives or refuses and which form the file has, and the last lines the two months of each
+change. The run stops at the first request that fails and is not sent again: a folder that
+holds a manifest, which the run writes first, is refused. ``--from DIR`` reads the kept files
+again without a request. The run of 2026-12-03 found a form between July 2010's and October
+2014's, so three changes (``docs/upstream/OBSERVED.md``, "Older and revised files"). It sent 30
+requests: its code counted 33 of the 35 that it held then, and esmis's cache answered three
+lookups of July 2013's release. Run from the repository root::
 
     uv run python scripts/probe_releases.py --keep .local/probe
     uv run python scripts/probe_releases.py --from .local/probe
@@ -49,13 +52,10 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 from xippios.core import RetryPolicy, XippiosError, sync
-from xippios.core.testing import fixture_from_response, fixture_path, send_once, write_fixture
 from xippios.usda.esmis import tasks as esmis
-from xippios.usda.esmis.models import Release, ReleaseResults
+from xippios.usda.esmis.models import Release
 
-from xippios.usda.wasde._client import client
 from xippios.usda.wasde.parse.wasde_xls import parse_wasde_xls, read_block_titles
 from xippios.usda.wasde.parse.wasde_xml import parse_wasde_xml
 
@@ -77,15 +77,16 @@ class Probe:
     name: str
 
 
-RECORDED = (
+NOVEMBER_2019 = (
     Probe(95545, "2019-11", "latest.xml"),
     Probe(95546, "2019-11", "latest.xml"),
     Probe(95544, "2019-11", "latest.xml"),
 )
-"""The three releases of one month, whose answers stay as fixtures."""
+"""The three releases of one month, each read by esmis's ``get_release`` before its file, whose
+answers the run of 2026-12-03 recorded as fixtures."""
 
 PROBES = (
-    *RECORDED,
+    *NOVEMBER_2019,
     Probe(95622, "2013-07", "wasde-07-11-2013.xml"),
     Probe(95622, "2013-07", "wasde-07-11-2013.xls"),
     Probe(95622, "2013-07", "ORIGwasde-07-11-2013.xls"),
@@ -115,22 +116,19 @@ SPAN_2014 = (
 """The months from October 2014, the last read of its form, to October 2015, the first read of
 today's, before the run of 2026-12-03, as page 6 of ESMIS's list of 2026-11-27 names them."""
 
-LIST_PATH = "/api/v1/release/findByIdentifier/wasde"
 LIST_PAGE = 8
 """The page of WASDE's releases that holds 2010 and 2011, counted from 0, 25 a page."""
 
 FILES_A_CHANGE = 4
 """The most files read for one change, which tell it among eleven months."""
 
-LIMIT = 1 + 2 * len(PROBES) + len(RECORDED) + 2 * 2 * FILES_A_CHANGE
+LIMIT = 1 + 2 * len(PROBES) + len(NOVEMBER_2019) + 2 * 2 * FILES_A_CHANGE
 """The most requests a run sends, 38, each counted once: the 35 of the maintainer's count of
-2026-12-03 and a second read of each release recorded, by esmis's download of its file."""
+2026-12-03 and a second read of each release of November 2019, by esmis's download of its
+file, which esmis's cache usually answers."""
 
-SENT_ONCE = 1 + len(RECORDED)
-"""The requests sent through core's recorder, which retries none: 4."""
-
-ATTEMPTS = SENT_ONCE + (LIMIT - SENT_ONCE) * RetryPolicy().max_attempts
-"""The most attempts a run makes, 140: esmis's client has core's default ``RetryPolicy``, 4."""
+ATTEMPTS = LIMIT * RetryPolicy().max_attempts
+"""The most attempts a run makes, 152: esmis's client has core's default ``RetryPolicy``, 4."""
 
 PAGES = ("sr35", "sr36", "sr37")
 """The reliability pages, where the forms differ."""
@@ -143,7 +141,7 @@ type Form = frozenset[str]
 
 
 class Stop(Exception):
-    """The run ends here: its limit, or an answer that is none."""
+    """The run ends here: its limit, or a release that lists no file of the name read."""
 
 
 def form_of(path: Path) -> Form:
@@ -272,23 +270,6 @@ class Run:
             raise Stop(f"the limit of {LIMIT} requests, {self.sent} counted")
         self.sent += requests
 
-    async def get(self, path: str, page: int | None = None) -> httpx.Response:
-        """One GET sent once by core's recorder through this package's client."""
-        params = None if page is None else {"page": page}
-        response = await send_once.async_fn(client, path, params=params, max_read_bytes=None)
-        if response.status_code != 200:
-            raise Stop(f"GET {response.request.url.path} answered HTTP {response.status_code}")
-        return response
-
-    async def recorded(
-        self, path: str, wrapper: str, case: str, page: int | None = None
-    ) -> list[Release]:
-        """The releases that ``path`` answers, its exchange written as a fixture first."""
-        response = await self.get(path, page)
-        fixtures = self.directory / "fixtures"
-        write_fixture(fixture_from_response(response), fixture_path(fixtures, wrapper, case))
-        return list(ReleaseResults.model_validate(response.json()).results)
-
     def keep(self, probe: Probe, url: str, content: bytes, complete: datetime) -> Form:
         """Write the file and its line of the manifest, print what it gives; an XML's form."""
         path = self.directory / f"{probe.release}_{probe.name}"
@@ -301,12 +282,13 @@ class Run:
         say(f"{probe.month} {probe.release} {probe.name}: {read(path, probe.name, self.known)}")
         return form_of(path) if probe.name.endswith(".xml") else frozenset()
 
-    async def record(self, probe: Probe) -> None:
-        """A release recorded, sent once, then its file by esmis's download: 3 requests."""
+    async def read_first(self, probe: Probe) -> None:
+        """A release by esmis's ``get_release``, then its file by esmis's download: 3 requests.
+
+        Esmis's cache answers the release's second read, by the download, within 300 seconds.
+        """
         self.take(3)
-        (release,) = await self.recorded(
-            f"/api/v1/release/findById/{probe.release}", "release_find_by_id", str(probe.release)
-        )
+        release = (await esmis.get_release_async(probe.release)).data
         named = [file for file in release.release_files() if file.name == probe.name]
         if len(named) != 1:
             raise Stop(f"release {probe.release} lists {len(named)} files named {probe.name}")
@@ -338,12 +320,10 @@ class Run:
     async def whole(self) -> None:
         """The list's page, the nine files and the two bisections, the changes printed last."""
         self.take(1)
-        listed = await self.recorded(
-            LIST_PATH, "release_find_by_identifier", f"wasde_page{LIST_PAGE}", LIST_PAGE
-        )
-        for probe in RECORDED:
-            await self.record(probe)
-        for probe in PROBES[len(RECORDED) :]:
+        listed = (await esmis.list_releases_async("wasde", page=LIST_PAGE)).data
+        for probe in NOVEMBER_2019:
+            await self.read_first(probe)
+        for probe in PROBES[len(NOVEMBER_2019) :]:
             await self.download(probe)
         span = months_listed(listed, "2010-07", "2011-07")
         months = [probe.month for probe in span]
@@ -380,8 +360,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except FileExistsError:
         raise SystemExit(f"{args.keep} holds a run already; nothing was sent") from None
     say(
-        f"sending at most {LIMIT} requests without a key to esmis.nal.usda.gov: {SENT_ONCE} once "
-        f"each, the others with esmis's retries, {ATTEMPTS} attempts at most"
+        f"sending at most {LIMIT} requests without a key to esmis.nal.usda.gov through "
+        f"xippios-usda-esmis's tasks, {ATTEMPTS} attempts at most with its retries"
     )
     run = Run(args.keep)
     try:

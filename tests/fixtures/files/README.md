@@ -8,10 +8,11 @@ it, and the UTC time it was fetched, with `Z`.
 
 Every sample is written by `scripts/cut_sample.py` from one download of the file, which
 prints its row below; Kept says what of the file it holds. The download is
-xippios-usda-esmis's `download_release_file`, or, where the run records the download's
-fixture, one GET by core's `send_once` through this package's client after
-xippios-usda-esmis's `get_release` read the release. `--file` cuts a file that was
-downloaded before, and its row gives the URL, the sha256 and the time of that download.
+xippios-usda-esmis's `download_release_file`. Earlier runs that recorded a download's fixture
+sent one GET by core's `send_once` through this package's own client after
+xippios-usda-esmis's `get_release` read the release; the script records no fixture now, and
+those fixtures stay as recorded. `--file` cuts a file that was downloaded before, and its row
+gives the URL, the sha256 and the time of that download.
 
 - `wasde_xml/` holds verbatim cuts of a release's XML: the file's leading bytes up to and
   including the root's opening tag, the pages kept (`<srNN>` to `</srNN>`, each with the

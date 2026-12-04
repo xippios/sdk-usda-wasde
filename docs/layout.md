@@ -13,12 +13,11 @@ instead, named after the service, and this file says so (conventions §2).
 
 ```
 src/xippios/usda/wasde/
-  _client.py       the client of the scripts' recorded requests alone: no task sends through
-                   it, since every request of a task goes through xippios-usda-esmis's tasks
-                   (sdk-core ADR-0021), and by core's send_once scripts/cut_sample.py sends
-                   through it the file's GET whose exchange it records as the download
-                   fixture, and scripts/probe_releases.py the answers that stay as fixtures;
-                   the package holds no errors.py, since it refuses with core's errors
+  _client.py       SOURCE and ENV_VARS, which the package contract reads, and no client: every
+                   request of the tasks and the scripts goes through xippios-usda-esmis's
+                   tasks, whose limiter alone paces ESMIS (conventions §6; sdk-core ADR-0021,
+                   ADR-0033); the package holds no errors.py, since it refuses with core's
+                   errors
   models.py        also Release, esmis's release projected; WasdeRecord with WasdeFootnote,
                    one value of a release's XML, complete in itself; WasdeTable,
                    WasdeCommodity, WasdeRegion and WasdeAttribute, the rows of the four list
@@ -33,17 +32,18 @@ src/xippios/usda/wasde/
                    wasde_pdf.py, parse_wasde_pdf, the narrative pages of a PDF, with pypdf
 scripts/
   cut_sample.py    downloads one file of one release once (--format xml, xls or pdf, --name
-                   for one of several) by xippios-usda-esmis's download_release_file, or by
-                   core's send_once where it records the download fixture, or takes a file
-                   downloaded before (--file), and writes its samples under
+                   for one of several) by xippios-usda-esmis's download_release_file, or
+                   takes a file downloaded before (--file), and writes its samples under
                    tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, with --groups
                    each table to its first groups, XLS sheets copied cell by cell with xlwt, a
-                   PDF whole) and, if asked, that fixture
-  probe_releases.py  one run of at most 38 requests: a page of WASDE's list, nine older and
-                   revised files, and by bisection the two months in which the form of the
-                   XML changes, at most four files each; it keeps every answer, records four
-                   as fixtures and prints a line a file, the evidence of OBSERVED.md's note
-                   "Older and revised files"; --from reads the kept files again
+                   PDF whole); it records no fixture, and a new recording of an ESMIS exchange
+                   waits for a public route through xippios-usda-esmis
+  probe_releases.py  one run of at most 38 requests through xippios-usda-esmis's tasks: a page
+                   of WASDE's list, nine older and revised files, and by bisection the two
+                   months in which the form of the XML changes, at most four files each; it
+                   keeps every file, records no fixture and prints a line a file, the evidence
+                   of OBSERVED.md's note "Older and revised files"; --from reads the kept
+                   files again
   compare_month.py  lays a month's XML beside its XLS, both downloaded before, and prints each
                    page's values, labels and notes compared, equal and different, the
                    evidence of OBSERVED.md's note "November 2026, cell by cell"; no request
@@ -62,10 +62,10 @@ tests/
   test_units.py    the units of the U.S. pages: read_units on the two XLS samples beside the
                    XML samples, its rules and refusals on workbooks written in the test, and
                    the units parse_wasde_xml gives
-  test_cut_sample.py  cut_sample.py's download, its fixture, its cut of a file on disk and
-                   its cut of each table to its first groups, offline
+  test_cut_sample.py  cut_sample.py's download through esmis's task alone, its cut of a file
+                   on disk and its cut of each table to its first groups, offline
   test_probe_releases.py  probe_releases.py's limit, its bisection, its run answered from
-                   memory and its reading of kept files, offline
+                   memory through esmis's tasks alone and its reading of kept files, offline
   test_compare_month.py  compare_month.py on the pages that the XML and XLS samples both
                    hold, and OBSERVED.md's table of what it printed
   test_refresh_upstream.py  the snapshot's declaration and its hooks, offline
