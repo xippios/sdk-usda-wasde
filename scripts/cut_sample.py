@@ -12,7 +12,11 @@ The parser tests read samples of a release's files under
   page, the root's closing tag: a well-formed document of the pages kept. Each ``--keep``
   writes one sample, named after the pages it keeps in file order (``--keep sr12,sr37``
   writes ``sr12_sr37.xml``), behind its month where ``--prefix`` names one (``--prefix
-  2014_10`` writes ``2014_10_sr12_sr37.xml``).
+  2014_10`` writes ``2014_10_sr12_sr37.xml``). ``--groups N`` cuts each table of the pages
+  kept to its first N groups (``first_groups``), byte for byte, and names the sample after it
+  (``--keep sr18 --groups 2`` writes ``sr18_first2.xml``); its records must be those of each
+  table's first N groups as ElementTree finds them (``tables_first_groups``), each of them one
+  of the pages' own in their order, or nothing is written.
 - ``xls``: ``wasde_xls/<case>.xls``, the sheets ``--sheet`` names, in that order, copied
   cell by cell into a new workbook written with xlwt: every cell that holds a value, at
   its row and column, with its type (text, number, boolean) and its value as xlrd reads
@@ -80,6 +84,10 @@ e.g. when WAOB reposted the release. Run from the repository root::
         --fetched 2026-11-27T07:53:28Z --sha256 db9cea77...
     uv run python scripts/cut_sample.py --release 95621 --name wasde-08-12-2013.xml \
         --prefix 2013_08 --keep sr37 --fixture 2013_08_sr37 --save <a path>
+    uv run python scripts/cut_sample.py --release 95483 --prefix 2024_12 \
+        --keep sr10,sr18,sr19,sr20,sr21,sr22,sr23,sr25,sr26,sr27,sr28,sr29,sr30,sr33 \
+        --groups 2 --file <the file> --url https://esmis.nal.usda.gov/... \
+        --fetched 2026-11-27T07:53:36Z --sha256 71bc4633...
 """
 
 import argparse
@@ -91,6 +99,7 @@ import re
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+import xml.parsers.expat
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -110,6 +119,7 @@ from xippios.core.testing import (
 from xippios.usda.esmis import tasks as esmis
 
 from xippios.usda.wasde._client import client
+from xippios.usda.wasde.parse import parse_wasde_xml
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ROOT / "tests" / "fixtures" / "files"
@@ -124,6 +134,9 @@ OPENING = re.compile(rb'<Report\b[^>]*\s[Nn]ame="wasde"[^>]*>')
 """The root's opening tag: ``<Report Name="wasde">``, or July 2010's, which names itself with
 ``name`` and carries a namespace."""
 PAGE = re.compile(rb"<(sr\d+)>.*?</\1>", re.DOTALL)
+AROUND_GROUPS = 4
+"""The elements open around a table's groups: the root, the page's ``<srNN>``, its ``<Report>``
+and the report item, whose child named ``..._Collection`` holds the groups."""
 COPIED = {xlrd.XL_CELL_TEXT, xlrd.XL_CELL_NUMBER, xlrd.XL_CELL_BOOLEAN}
 """The cell types the XLS copy keeps. An empty or blank cell holds no value to copy, nor
 does a text cell holding no character, which xlwt writes as a blank one; a date or an
@@ -220,6 +233,103 @@ def cut(content: bytes, keep: Sequence[str]) -> Sample:
     ET.fromstring(sample)  # well-formed, or ParseError
     names = [page.name for page in kept]
     return Sample("_".join(names), sample, ", ".join(names))
+
+
+def _space_before(content: bytes, index: int) -> int:
+    """Where the run of whitespace that ends at ``index`` starts, ``index`` where none does."""
+    while index and content[index - 1 : index].isspace():
+        index -= 1
+    return index
+
+
+def first_groups(content: bytes, groups: int) -> bytes:
+    """The XML ``content`` with each table of its pages cut to its first ``groups`` groups.
+
+    A page's ``<Report>`` holds its tables, the report items, and each item its groups in one
+    child named ``..._Collection``: a region, a commodity, a year or a row label each, with
+    what it nests. Of each such collection the first ``groups`` stay byte for byte, and each
+    later one is left out with the bytes before it, a line break and an indent in the indented
+    files and none in those on one line; the bytes before the collection's closing tag stay. A
+    collection that a group nests stays whole, so a group keeps all its rows and columns.
+    """
+    parser = xml.parsers.expat.ParserCreate()
+    children: list[list[int]] = []
+    """Where each open element's children start, the innermost element's last."""
+    left_out: list[tuple[int, int]] = []
+
+    def start(name: str, attributes: dict[str, str]) -> None:
+        if children:
+            children[-1].append(parser.CurrentByteIndex)
+        children.append([])
+
+    def end(name: str) -> None:
+        starts = children.pop()
+        if len(children) == AROUND_GROUPS and name.endswith("_Collection") and len(starts) > groups:
+            closing = parser.CurrentByteIndex
+            left_out.append(
+                (_space_before(content, starts[groups]), _space_before(content, closing))
+            )
+
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.Parse(content, True)
+    kept, at = [], 0
+    for begin, finish in left_out:
+        kept.append(content[at:begin])
+        at = finish
+    kept.append(content[at:])
+    return b"".join(kept)
+
+
+def tables_first_groups(content: bytes, groups: int) -> bytes:
+    """The XML ``content`` as ElementTree reads it, each table cut to its first ``groups`` groups.
+
+    The groups that ``first_groups`` keeps, each collection of a report item's children cut to
+    its first ``groups``, found by the tree and not by byte offsets, so ``grouped`` reads in it
+    the records that a cut of each table's first groups gives.
+    """
+    root = ET.fromstring(content)
+    for collection in root.iterfind("./*/*/*/*"):
+        if collection.tag.endswith("_Collection"):
+            del collection[groups:]
+    return ET.tostring(root)
+
+
+def grouped(sample: Sample, groups: int) -> Sample:
+    """The XML sample cut to each table's first ``groups`` groups, named after it.
+
+    ``parse_wasde_xml`` reads the cut, the pages it was cut from, and those pages with each
+    table cut to its first ``groups`` groups by ``tables_first_groups``. The cut's records must
+    be the last one's, in their order, and each of them one of the pages' own, in their order.
+
+    Raises:
+        SystemExit: The cut gives other records than each table's first groups, or a record
+            that is not one of the pages', in their order.
+    """
+    content = first_groups(sample.content, groups)
+    with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-cut-") as directory:
+        cut_path, pages_path = Path(directory) / "cut.xml", Path(directory) / "pages.xml"
+        first_path = Path(directory) / "first.xml"
+        cut_path.write_bytes(content)
+        pages_path.write_bytes(sample.content)
+        first_path.write_bytes(tables_first_groups(sample.content, groups))
+        kept, read = parse_wasde_xml(cut_path), parse_wasde_xml(pages_path)
+        first = parse_wasde_xml(first_path)
+    rest = iter(read)
+    if (
+        not kept
+        or kept != first
+        or not all(any(record == other for other in rest) for record in kept)
+    ):
+        raise SystemExit(
+            f"the cut of {sample.case} to {groups} groups gives records that are not each "
+            "table's first groups of the pages' own, in their order; nothing written"
+        )
+    return Sample(
+        f"{sample.case}_first{groups}",
+        content,
+        f"{sample.kept}, each table's first {groups} groups",
+    )
 
 
 def cells(sheet: xlrd.sheet.Sheet) -> Cells:
@@ -382,6 +492,9 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--sheet", action="append", help="xls: a sheet to keep, e.g. 'WASDE Text'; repeatable"
     )
+    parser.add_argument(
+        "--groups", type=int, help="xml: cut each table of the pages kept to its first N groups"
+    )
     parser.add_argument("--prefix", default="", help="the samples' month, e.g. 2014_10")
     parser.add_argument("--fixture", help="the sample to record the download fixture with")
     parser.add_argument("--case", help="the fixture's case; <file>_<ext> by default")
@@ -399,6 +512,10 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         parser.error("--keep goes with --format xml, which needs it")
     if bool(args.sheet) != (args.format == "xls"):
         parser.error("--sheet goes with --format xls, which needs it")
+    if args.groups is not None and args.format != "xml":
+        parser.error("--groups goes with --format xml")
+    if args.groups is not None and args.groups < 1:
+        parser.error("--groups keeps 1 group at least")
     if args.file and not (args.url and args.fetched and args.sha256):
         parser.error("--file needs --url, --fetched and --sha256, as its download recorded them")
     if args.file and (args.fixture or args.name or args.save):
@@ -426,6 +543,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     stem, _, extension = name.rpartition(".")
     if args.format == "xml":
         samples = [cut(content, keep.split(",")) for keep in args.keep]
+        if args.groups:
+            samples = [grouped(sample, args.groups) for sample in samples]
     elif args.format == "xls":
         samples = [copy_sheets(content, args.sheet)]
     else:

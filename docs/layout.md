@@ -36,8 +36,9 @@ scripts/
                    for one of several) by xippios-usda-esmis's download_release_file, or by
                    core's send_once where it records the download fixture, or takes a file
                    downloaded before (--file), and writes its samples under
-                   tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, XLS sheets
-                   copied cell by cell with xlwt, a PDF whole) and, if asked, that fixture
+                   tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, with --groups
+                   each table to its first groups, XLS sheets copied cell by cell with xlwt, a
+                   PDF whole) and, if asked, that fixture
   probe_releases.py  one run of at most 38 requests: a page of WASDE's list, nine older and
                    revised files, and by bisection the two months in which the form of the
                    XML changes, at most four files each; it keeps every answer, records four
@@ -52,16 +53,17 @@ tests/
                    release_find_by_id/, and the XML, XLS and PDF downloads under the task
                    that sends them, download_release_file/
   fixtures/files/  wasde_xml/, wasde_xls/ and wasde_pdf/, the samples of each file kind
-  test_parse.py    the XML reader on the samples: the record, its readings, where a
-                   commodity and a region come from, and the fixed table against the block
-                   titles OBSERVED.md lists and against the XLS sample
+  test_parse.py    the XML reader on the samples, which hold all 30 pages of today's form:
+                   the record, its readings, where a commodity and a region come from, and the
+                   fixed table against the block titles OBSERVED.md lists and against the XLS
+                   sample
   test_parse_xls.py, test_parse_pdf.py  the narrative readers on the XLS and PDF samples,
                    and their refusals on workbooks and PDFs written in the test
   test_units.py    the units of the U.S. pages: read_units on the two XLS samples beside the
                    XML samples, its rules and refusals on workbooks written in the test, and
                    the units parse_wasde_xml gives
-  test_cut_sample.py  cut_sample.py's download, its fixture and its cut of a file on disk,
-                   offline
+  test_cut_sample.py  cut_sample.py's download, its fixture, its cut of a file on disk and
+                   its cut of each table to its first groups, offline
   test_probe_releases.py  probe_releases.py's limit, its bisection, its run answered from
                    memory and its reading of kept files, offline
   test_compare_month.py  compare_month.py on the pages that the XML and XLS samples both

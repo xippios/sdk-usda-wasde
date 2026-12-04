@@ -3,7 +3,9 @@
 Each sample is a verbatim cut of a release's file that keeps whole pages
 (``tests/fixtures/files/README.md``): nine of October 2026's, and four of older months, whose
 names start with their month, July 2010's, April 2011's and October 2014's of the three older
-forms and August 2013's, a revised month. The XLS sample is
+forms and August 2013's, a revised month. The fourteenth holds the 14 pages that no other
+sample holds, of December 2024's file, a ``v2``, each table cut to its first two groups, so the
+samples of today's form hold all 30 pages. The XLS sample is
 October 2026's workbook cut to six sheets. The tests assert the record's shape and the labels
 the file prints, never a size: the fields and their readings, where a commodity and a region
 come from, the fixed table of the layout against the block titles that
@@ -63,6 +65,13 @@ SECOND_FORM = "2011_04_sr35_sr36_sr37"
 THIRD_FORM = "2014_10_sr18_sr35_sr36_sr37"
 REVISED = "2013_08_sr37"
 """Page 37 of August 2013's file without a prefix, of the third form."""
+FIRST_GROUPS = (
+    "2024_12_sr10_sr18_sr19_sr20_sr21_sr22_sr23_sr25_sr26_sr27_sr28_sr29_sr30_sr33_first2"
+)
+"""December 2024's file, ``wasde1224v2.xml``, a month whose file is a ``v2``, cut to the 14 pages
+that no sample of October 2026 holds, each table to its first two groups."""
+OCTOBER = [case for case in CASES if case.startswith("sr")]
+"""The nine samples of October 2026."""
 PAGE_OF = {12: "sr12_sr37", 13: "sr13_sr34", 14: "sr14", 15: "sr15"}
 """The sample that holds each of pages 12 to 15."""
 OBSERVED = Path(__file__).parents[1] / "docs" / "upstream" / "OBSERVED.md"
@@ -77,12 +86,13 @@ def titled(case: str, table: str) -> list[WasdeRecord]:
     return [record for record in records(case) if record.table_label == table]
 
 
-def test_the_samples_are_the_thirteen_cuts() -> None:
+def test_the_samples_are_the_fourteen_cuts() -> None:
     assert CASES == [
         FIRST_FORM,
         SECOND_FORM,
         REVISED,
         THIRD_FORM,
+        FIRST_GROUPS,
         "sr08_sr35_sr36",
         "sr09_sr16",
         "sr11_sr24",
@@ -106,6 +116,114 @@ def test_every_value_attribute_and_nothing_else_gives_a_record(case: str) -> Non
         if VALUE_ATTRIBUTE.fullmatch(name)
     ]
     assert [record.value for record in records(case)] == texts
+
+
+def pages_of(case: str) -> list[int]:
+    """The printed pages whose records the sample gives, each once, in order."""
+    return sorted({int(record.page_title.rsplit("-", 1)[-1]) for record in records(case)})
+
+
+def test_the_samples_of_today_s_form_hold_all_30_pages() -> None:
+    """October 2026's nine and December 2024's cut hold pages 8 to 37 between them, each page
+    in one sample, so the tests read every page that a month's file holds."""
+    held = [page for case in [*OCTOBER, FIRST_GROUPS] for page in pages_of(case)]
+    assert sorted(held) == list(wasde_xml.PAGES)
+
+
+FIRST_GROUPS_PAGES = (10, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 33)
+
+
+def test_a_month_whose_file_is_a_v2_reads_as_one_of_today_s_form() -> None:
+    """December 2024's pages read as October 2026's, and read whole where they are asked for, as
+    a task asks a month's file for its pages."""
+    found = records(FIRST_GROUPS)
+    assert {(r.report_month, r.page_title_number) for r in found} == {("December 2024", 655)}
+    assert pages_of(FIRST_GROUPS) == list(FIRST_GROUPS_PAGES)
+    assert records(FIRST_GROUPS, pages=FIRST_GROUPS_PAGES) == found
+
+
+def test_a_cut_of_first_groups_keeps_two_groups_of_each_table() -> None:
+    """Each report item's collection of groups holds the file's first two at most, and a group
+    holds whole what it nests: the world tables keep their first two regions, each with all its
+    rows."""
+    root = ET.parse(SAMPLES / f"{FIRST_GROUPS}.xml").getroot()
+    collections = [
+        collection
+        for page in root
+        for item in page[0]
+        for collection in item
+        if collection.tag.endswith("_Collection")
+    ]
+    assert collections
+    assert {len(collection) for collection in collections} <= {1, 2}
+    world = [r for r in records(FIRST_GROUPS) if 18 <= int(r.page_title.rsplit("-", 1)[-1]) <= 30]
+    assert {r.region_label for r in world} == {"World", "World Less China"}
+    wheat = on(world, 18)
+    assert len({r.attribute_label for r in wheat if r.region_label == "World"}) == 7, "every row"
+
+
+WORLD_PAGES = {
+    18: ("World Wheat Supply and Use", "Wheat", "(Million Metric Tons)"),
+    19: ("World Wheat Supply and Use (Cont'd.)", "Wheat", "(Million Metric Tons)"),
+    20: ("World Coarse Grain Supply and Use", "Coarse Grain", "(Million Metric Tons)"),
+    21: ("World Coarse Grain Supply and Use (Cont'd.)", "Coarse Grain", "(Million Metric Tons)"),
+    22: ("World Corn Supply and Use", "Corn", "(Million Metric Tons)"),
+    23: ("World Corn Supply and Use (Cont'd.)", "Corn", "(Million Metric Tons)"),
+    25: (
+        "World Rice Supply and Use (Milled Basis) (Cont'd.)",
+        "Rice",
+        "(Million Metric Tons)",
+    ),
+    26: ("World Cotton Supply and Use", "Cotton", "(Million 480-Pound Bales)"),
+    27: ("World Cotton Supply and Use", "Cotton", "(Million 480-Pound Bales)"),
+    28: ("World Soybean Supply and Use", "Soybean", "(Million Metric Tons)"),
+    29: ("World Soybean Meal Supply and Use", "Soybean Meal", "(Million Metric Tons)"),
+    30: ("World Soybean Oil Supply and Use", "Soybean Oil", "(Million Metric Tons)"),
+}
+"""The world pages of December 2024's cut: each one's table, the commodity its title names and
+the subtitle that is its unit, as printed; page 27 repeats page 26's title."""
+
+
+@pytest.mark.parametrize("page", sorted(WORLD_PAGES))
+def test_a_world_page_names_its_commodity_in_its_title_and_its_unit_in_its_subtitle(
+    page: int,
+) -> None:
+    """Pages 18 to 30 state no unit attribute: a value takes its table's subtitle as its unit, its
+    commodity from the title and its year from the matrix's heading (``region_headerN``)."""
+    found = on(records(FIRST_GROUPS), page)
+    assert found
+    table, commodity, unit = WORLD_PAGES[page]
+    assert {
+        (r.table_label, r.commodity_label, r.commodity_source, r.unit, r.unit_source) for r in found
+    } == {(table, commodity, "title", unit, None)}
+    assert {r.region_source for r in found} == {None}, "the rows' regions"
+    assert None not in {r.market_year for r in found}, "the matrix's heading"
+
+
+def test_page_10_s_regions_are_its_matrices_headings() -> None:
+    """Page 10's three matrices are headed by their region (``commodity_headerN``), as pages 8
+    and 9 are, and its rows state their commodity."""
+    found = on(records(FIRST_GROUPS), 10)
+    assert {(r.region_label, r.region_source) for r in found} == {
+        ("World", None),
+        ("United States", None),
+        ("Foreign", None),
+    }
+    assert {(r.commodity_label, r.commodity_source, r.unit) for r in found} == {
+        ("Oilseeds", None, "(Million Metric Tons)")
+    }
+
+
+def test_page_33_s_tables_name_their_commodity_and_region_in_their_titles() -> None:
+    """Page 33's egg and milk tables, a U.S. page whose XML states no unit for a row."""
+    found = on(records(FIRST_GROUPS), 33)
+    assert list(dict.fromkeys((r.table_label, r.commodity_label) for r in found)) == [
+        ("U.S. Egg Supply and Use", "Egg"),
+        ("U.S. Milk Supply and Use", "Milk"),
+    ]
+    assert {(r.commodity_source, r.region_label, r.region_source, r.unit) for r in found} == {
+        ("title", "U.S.", "title", None)
+    }
 
 
 def test_the_record_holds_no_page_element_and_no_matrix() -> None:
