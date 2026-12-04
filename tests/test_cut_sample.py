@@ -76,9 +76,8 @@ def test_a_file_is_chosen_by_its_name_and_never_by_its_format_alone(
 
 
 def test_a_run_records_no_fixture(capsys: pytest.CaptureFixture[str]) -> None:
-    """A new recording of an ESMIS exchange waits for a public route through
-    xippios-usda-esmis, so the script takes no ``--fixture`` (conventions §6; sdk-core
-    ADR-0021, decision 1)."""
+    """The script records no exchange, so it takes no ``--fixture``: this package's own client
+    sends nothing to ESMIS (conventions §6; sdk-core ADR-0021, decision 1)."""
     with pytest.raises(SystemExit) as caught:
         script.arguments(["--release", "796099", "--keep", "sr08", "--fixture", "sr08"])
     assert caught.value.code == 2, "argparse refuses the argument"
