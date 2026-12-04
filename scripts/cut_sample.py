@@ -46,14 +46,12 @@ at most 8 attempts with the 4 that esmis's client gives each. The script imports
 xippios-usda-esmis's tasks alone, nothing private of it (sdk-core ADR-0021, decision 1;
 https://github.com/xippios/sdk-usda-wasde/issues/29).
 
-The script records no fixture. The download fixtures under
+The script records no exchange, since this package's own client sends nothing to ESMIS and
+esmis's ``download_release_file`` writes the file and returns none. The download fixtures under
 ``tests/fixtures/download_release_file/`` were recorded by earlier runs of it, which sent the
 file's GET by core's ``send_once`` through this package's own client and wrote the sample as
 the body, marked ``sample`` with the whole file's ``original_bytes`` and ``sha256`` (sdk-core
-ADR-0020, amendment 2026-11-18, point a); they stay as recorded. A new recording of an ESMIS
-exchange waits for a public route through xippios-usda-esmis, since this package's own client
-sends nothing to ESMIS and esmis's ``download_release_file`` writes the file and returns no
-exchange.
+ADR-0020, amendment 2026-11-18, point a); they stand as recorded.
 
 ``--sha256`` refuses to write anything when the downloaded file is not the one expected,
 e.g. when WAOB reposted the release. Run from the repository root::

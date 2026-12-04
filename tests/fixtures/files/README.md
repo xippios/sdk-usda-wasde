@@ -11,7 +11,7 @@ prints its row below; Kept says what of the file it holds. The download is
 xippios-usda-esmis's `download_release_file`. Earlier runs that recorded a download's fixture
 sent one GET by core's `send_once` through this package's own client after
 xippios-usda-esmis's `get_release` read the release; the script records no fixture now, and
-those fixtures stay as recorded. `--file` cuts a file that was downloaded before, and its row
+those fixtures stand as recorded. `--file` cuts a file that was downloaded before, and its row
 gives the URL, the sha256 and the time of that download.
 
 - `wasde_xml/` holds verbatim cuts of a release's XML: the file's leading bytes up to and

@@ -21,10 +21,9 @@ client sends each up to 4 times where it fails in transit or meets a 429 or a 5x
 seconds, the second read of each release of November 2019 and the lookups of July 2013's
 release after the first, so a run usually sends 6 requests fewer.
 
-The run records no fixture. The list's page and the three releases of November 2019 that the
-run of 2026-12-03 recorded through this package's own client stay as recorded, and a new
-recording of an ESMIS exchange waits for a public route through xippios-usda-esmis, since this
-package's own client sends nothing to ESMIS and no task of esmis returns the exchange.
+The run records no exchange, since this package's own client sends nothing to ESMIS and no
+task of esmis returns one. The list's page and the three releases of November 2019 that the
+run of 2026-12-03 recorded through this package's own client stand as recorded.
 
 ``--keep DIR`` runs it once. Each file is written to DIR as it arrives, as
 ``<release>_<name>``, with its line of ``manifest.tsv`` (the month, the release, the name, the

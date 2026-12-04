@@ -13,10 +13,10 @@ this file.
 | | |
 | --- | --- |
 | Upstream | USDA WAOB World Agricultural Supply and Demand Estimates, https://www.usda.gov/oce/commodity/wasde |
-| API base URL | `https://esmis.nal.usda.gov`, ESMIS, which catalogs WASDE's releases and serves their files; this package's tasks and its scripts reach it only through `xippios-usda-esmis`'s tasks, whose limiter alone paces it, and this package's own client sends nothing, so `_client.py` holds none (conventions §2 and §6; sdk-core ADR-0021, decision 1; sdk-core ADR-0033, decision 1); a new recording of an ESMIS exchange waits for a public route through xippios-usda-esmis, since no task of esmis returns the exchange, and the fixtures recorded before stay as recorded; the snapshot's two pages of that host, the publication page and its newest release's, are fetched by core's refresh frame through the client it builds (`scripts/refresh_upstream.py`; conventions §3) |
+| API base URL | `https://esmis.nal.usda.gov`, ESMIS, which catalogs WASDE's releases and serves their files; this package's tasks and the two scripts that read a release, `scripts/cut_sample.py` and `scripts/probe_releases.py`, reach it only through `xippios-usda-esmis`'s tasks, whose limiter alone paces it, and this package's own client sends nothing, so `_client.py` holds none (conventions §2 and §6; sdk-core ADR-0021, decision 1; sdk-core ADR-0033, decision 1); those scripts record no exchange, and the fixtures recorded before stand as recorded; the snapshot's two pages of that host, the publication page and its newest release's, are fetched by core's refresh frame through the client it builds (`scripts/refresh_upstream.py`; conventions §3) |
 | Documentation | https://esmis.nal.usda.gov/publication/world-agricultural-supply-and-demand-estimates and WAOB's pages under https://www.usda.gov/oce/commodity/wasde, snapshotted in `docs/upstream/` by `scripts/refresh_upstream.py` (`/refresh-upstream`); a page www.usda.gov refuses to automated requests is declared twice, at www.usda.gov by its status and at USDA's CDN origin, usda.azureedge.us, which keeps its file; no page names an OpenAPI or Swagger document; the file layouts, as observed, in `docs/upstream/OBSERVED.md`, each note with the release file or sample it was read from |
 | Credentials | none; the API is open |
-| Rate limit | 30 requests per minute, burst 1, esmis's self-imposed pace (upstream documents no limit; sdk-core ADR-0033), kept by `xippios-usda-esmis`'s client, through which every request of this package's tasks and scripts goes and which keeps its answers in core's response cache for 300 seconds; no hourly or daily quota documented |
+| Rate limit | 30 requests per minute, burst 1, esmis's self-imposed pace (upstream documents no limit; sdk-core ADR-0033), kept by `xippios-usda-esmis`'s client, through which every request of this package's tasks and of the two scripts that read a release goes and which keeps its answers in core's response cache for 300 seconds; no hourly or daily quota documented |
 | Write tools | no, this package is read-only |
 | Files | a release carries XML, XLS, TXT and PDF since 2016-10 (`docs/upstream/OBSERVED.md`); parsed in `parse/`, one module per file kind: the XML with the standard library's `xml.etree.ElementTree` (`parse/wasde_xml.py`); the XLS with xlrd, a dependency (`parse/wasde_xls.py`): its narrative, sheet `WASDE Text` (`parse_wasde_xls`), the block titles of pages 12 to 15 in its page sheets (`read_block_titles`) and the units of the U.S. pages (`read_units`); the PDF's narrative pages with pypdf, a dependency, text only (`parse/wasde_pdf.py`; sdk-core ADR-0020 decision 4); the TXT is not read; the parser tests read the samples under `tests/fixtures/files/`, their provenance in its `README.md` (sdk-core ADR-0020) |
 | Depends on | `xippios-usda-esmis~=0.4.0`: the task layer and its models only, never `api/` or `_client`; this package's servers serve its own tasks, and an agent that wants a dependency's tools runs that package's server (sdk-core ADR-0021); used to list WASDE's releases in ESMIS's catalog and to download their files |
@@ -275,8 +275,8 @@ where it changes them.
   `write_fixture` (sdk-core ADR-0020, amendment 2026-11-18, point a; sdk-core ADR-0042,
   decision 4), and `wasde-07-09-2010_pdf.json` with the whole PDF (base64), unmarked. Earlier
   runs of the script recorded them through this package's own client, which sends nothing now:
-  they stay as recorded, the script records no fixture, and a new recording waits for a public
-  route through xippios-usda-esmis (conventions §6; sdk-core ADR-0021, decision 1). The
+  the script records no exchange, and they stand as recorded (conventions §6; sdk-core
+  ADR-0021, decision 1). The
   secret scan skips their `sha256` lines and reads the three base64 bodies as secrets, which
   `.secrets.baseline` holds audited, `is_secret: false`: no line rule tells a base64 body
   from a token (https://github.com/xippios/sdk-usda-wasde/pull/5). A test serves a sample
@@ -291,7 +291,7 @@ where it changes them.
   (https://github.com/xippios/sdk-usda-wasde/pull/64, decision 4), pages 0 to 7 of
   2026-11-27 and `release_find_by_id/95621.json`; and those that `scripts/probe_releases.py`
   recorded on 2026-12-03 through this package's own client, page 8 and the three releases of
-  2019-11-08, `release_find_by_id/95544.json` to `95546.json`, which stay as recorded while the
+  2019-11-08, `release_find_by_id/95544.json` to `95546.json`, which stand as recorded while the
   script now reads them through esmis's tasks and records nothing.
 - **Live budget.** The nightly run reads the latest release, each file kind once, through one
   session fixture, `latest` (https://github.com/xippios/sdk-usda-wasde/pull/3 and

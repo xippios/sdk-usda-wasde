@@ -1,14 +1,14 @@
 """The names the package contract reads, ``SOURCE`` and ``ENV_VARS``, and no client.
 
-Every request this package makes goes to ESMIS's host, which its dependency
-xippios-usda-esmis paces, so it sends through xippios-usda-esmis's tasks alone, the tasks of
-this package and its scripts alike, and esmis's limiter alone paces that host (conventions §2
-and §6; sdk-core ADR-0021, decision 1; sdk-core ADR-0033, decision 1). This module therefore
-configures no ``AsyncClient``, no pace and no error mapping. The snapshot's two pages of
-ESMIS's host go through the client that core's refresh frame builds
-(``scripts/refresh_upstream.py``; conventions §3). A new recording of an ESMIS exchange waits
-for a public route through xippios-usda-esmis, since no task of esmis returns the exchange;
-the fixtures recorded before stay as recorded.
+The tasks of this package and the two scripts that read a release,
+``scripts/cut_sample.py`` and ``scripts/probe_releases.py``, send to ESMIS's host, which the
+dependency xippios-usda-esmis paces, through xippios-usda-esmis's tasks alone, so that esmis's
+limiter alone paces that host (conventions §2 and §6; sdk-core ADR-0021, decision 1; sdk-core
+ADR-0033, decision 1). This module therefore configures no ``AsyncClient``, no pace and no
+error mapping. The snapshot's two pages of ESMIS's host go through the client that core's
+refresh frame builds (``scripts/refresh_upstream.py``; conventions §3). The two scripts record
+no exchange, since no task of esmis returns one, and the fixtures recorded before stand as
+recorded.
 
 ``SOURCE`` names this package in every ``ResultMeta``, and ``ENV_VARS`` beside it the
 variables the package reads, which a host reads from the package contract: none, as the API

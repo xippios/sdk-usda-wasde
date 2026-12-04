@@ -14,10 +14,10 @@ instead, named after the service, and this file says so (conventions §2).
 ```
 src/xippios/usda/wasde/
   _client.py       SOURCE and ENV_VARS, which the package contract reads, and no client: every
-                   request of the tasks and the scripts goes through xippios-usda-esmis's
-                   tasks, whose limiter alone paces ESMIS (conventions §6; sdk-core ADR-0021,
-                   ADR-0033); the package holds no errors.py, since it refuses with core's
-                   errors
+                   request of the tasks and of the two scripts that read a release goes
+                   through xippios-usda-esmis's tasks, whose limiter alone paces ESMIS
+                   (conventions §6; sdk-core ADR-0021, ADR-0033); the package holds no
+                   errors.py, since it refuses with core's errors
   models.py        also Release, esmis's release projected; WasdeRecord with WasdeFootnote,
                    one value of a release's XML, complete in itself; WasdeTable,
                    WasdeCommodity, WasdeRegion and WasdeAttribute, the rows of the four list
@@ -36,8 +36,8 @@ scripts/
                    takes a file downloaded before (--file), and writes its samples under
                    tests/fixtures/files/wasde_<format>/ (XML pages cut verbatim, with --groups
                    each table to its first groups, XLS sheets copied cell by cell with xlwt, a
-                   PDF whole); it records no fixture, and a new recording of an ESMIS exchange
-                   waits for a public route through xippios-usda-esmis
+                   PDF whole); it records no exchange, and the fixtures recorded before
+                   stand as recorded
   probe_releases.py  one run of at most 38 requests through xippios-usda-esmis's tasks: a page
                    of WASDE's list, nine older and revised files, and by bisection the two
                    months in which the form of the XML changes, at most four files each; it
