@@ -22,9 +22,8 @@ import pytest
 import respx
 from xippios.core import RetryPolicy
 from xippios.core.testing import load_fixture
+from xippios.usda.esmis import __version__ as esmis_version
 from xippios.usda.esmis.models import Release, ReleaseResults
-
-from xippios.usda.wasde import _client
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "probe_releases.py"
@@ -34,6 +33,8 @@ FIRST = SAMPLES / "2010_07_sr18_sr35_sr36_sr37.xml"
 SECOND = SAMPLES / "2011_04_sr35_sr36_sr37.xml"
 THIRD = SAMPLES / "2014_10_sr18_sr35_sr36_sr37.xml"
 ESMIS = "https://esmis.nal.usda.gov"
+ESMIS_CLIENT = f"xippios-usda-esmis/{esmis_version} (+https://github.com/xippios)"
+"""The User-Agent of xippios-usda-esmis's client, in core's one format (conventions §6)."""
 
 
 def load_script() -> ModuleType:
@@ -51,14 +52,16 @@ probe = load_script()
 
 def test_a_run_sends_at_most_thirty_eight_requests() -> None:
     """One page of the list, nine files and at most four for each of the two changes, 2 a
-    file, and once more each release of November 2019, whose answer is recorded before esmis's
-    download reads it: 38, with at most 140 attempts. The run of 2026-12-03, 35 by the
-    maintainer's count, sent those three files through this package's client."""
+    file, and once more each release of November 2019, read by esmis's ``get_release`` before
+    esmis's download reads it again: 38, each through xippios-usda-esmis's tasks, with at most
+    152 attempts, the 4 of esmis's client each. The run of 2026-12-03 sent 30 requests: its
+    code counted 33 of the 35 of the maintainer's count, and esmis's cache answered three
+    lookups of July 2013's release."""
     assert len(probe.PROBES) == 9
-    requests = 2 * len(probe.PROBES) + len(probe.RECORDED) + 2 * 2 * probe.FILES_A_CHANGE
+    requests = 2 * len(probe.PROBES) + len(probe.NOVEMBER_2019) + 2 * 2 * probe.FILES_A_CHANGE
     assert probe.LIMIT == 1 + requests == 38
-    assert probe.SENT_ONCE == 1 + len(probe.RECORDED) == 4
-    assert probe.ATTEMPTS == 4 + 34 * 4 == 140
+    assert not hasattr(probe, "SENT_ONCE"), "no request goes by core's recorder"
+    assert probe.ATTEMPTS == 38 * 4 == 152
     assert [item.month for item in probe.SPAN_2014] == [
         f"{year}-{month:02d}"
         for year, month in [(2014, 10), (2014, 11), (2014, 12), *((2015, m) for m in range(1, 11))]
@@ -233,21 +236,18 @@ def test_a_run_finds_the_changes_and_keeps_every_answer(
     upstream: Upstream, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The whole run on an invented list: 38 requests at most, each file on disk with its line
-    of the manifest, the list's page and the three releases of November 2019 as fixtures. Where
-    a form stands between the two ends, as the run of 2026-12-03 found one, each change is
-    named with the months that four files left unread."""
+    of the manifest, and no fixture. Where a form stands between the two ends, as the run of
+    2026-12-03 found one, each change is named with the months that four files left unread."""
     assert probe.main(["--keep", str(tmp_path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == (
-        "sending at most 38 requests without a key to esmis.nal.usda.gov: 4 once each, the "
-        "others with esmis's retries, 140 attempts at most"
+        "sending at most 38 requests without a key to esmis.nal.usda.gov through "
+        "xippios-usda-esmis's tasks, 152 attempts at most with its retries"
     )
     assert len(upstream.sent) <= probe.LIMIT
     assert upstream.sent[0] == f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=8"
     again = sorted(url for url in set(upstream.sent) if upstream.sent.count(url) > 1)
-    assert again == sorted(release_url(item.release) for item in probe.RECORDED), (
-        "nothing is sent twice but a release recorded, which esmis's download reads again"
-    )
+    assert again == [], "esmis's cache answers each release read again, within 300 seconds"
     assert lines[-3:] == [
         "the form changes between 2010-11 and 2011-01, unread between them: 2010-12",
         "the form changes between 2011-04 and 2011-07, unread between them: 2011-05, 2011-06",
@@ -263,34 +263,20 @@ def test_a_run_finds_the_changes_and_keeps_every_answer(
         assert (str(len(content)), hashlib.sha256(content).hexdigest()) == (size, digest)
         assert fetched.endswith("Z")
         assert len(month) == 7
-    fixtures = tmp_path / "fixtures"
-    assert sorted(str(path.relative_to(fixtures)) for path in fixtures.rglob("*.json")) == [
-        "release_find_by_id/95544.json",
-        "release_find_by_id/95545.json",
-        "release_find_by_id/95546.json",
-        "release_find_by_identifier/wasde_page8.json",
-    ]
-    recorded = load_fixture(fixtures / "release_find_by_id" / "95545.json")
-    assert recorded.request.url == f"{ESMIS}/api/v1/release/findById/95545"
+    assert not (tmp_path / "fixtures").exists(), "the run records nothing"
 
 
-def test_a_recorded_answer_goes_through_this_package_s_client_and_a_file_through_esmis_s(
+def test_every_request_goes_through_xippios_usda_esmis_s_tasks(
     upstream: Upstream, respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
-    """Core's recorder sends through the source's own client and returns the exchange, which
-    esmis's tasks do not: the list's page and the three releases recorded. Every other request,
-    each file among them, is xippios-usda-esmis's (conventions §2)."""
+    """The list's page, each release and each file go through xippios-usda-esmis's tasks and
+    its client, whose limiter alone paces ESMIS, and none through a client of this package
+    (conventions §2 and §6; sdk-core ADR-0033, decision 1)."""
     assert probe.main(["--keep", str(tmp_path)]) == 0
-    own = [
-        str(call.request.url)
-        for call in respx_mock.calls
-        if call.request.headers["user-agent"] == _client.config.user_agent
-    ]
-    assert own == [
-        f"{ESMIS}/api/v1/release/findByIdentifier/wasde?page=8",
-        *(release_url(item.release) for item in probe.RECORDED),
-    ]
-    assert len(own) == probe.SENT_ONCE
+    agents = {call.request.headers["user-agent"] for call in respx_mock.calls}
+    assert agents == {ESMIS_CLIENT}
+    assert str(respx_mock.calls[0].request.url).endswith("/findByIdentifier/wasde?page=8")
+    assert {release_url(item.release) for item in probe.NOVEMBER_2019} <= set(upstream.sent)
 
 
 def test_a_run_never_passes_its_limit(
@@ -300,18 +286,19 @@ def test_a_run_never_passes_its_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The limit is checked before a file's two requests are sent, so the run stops before it
-    would pass it, and what came before stays on disk."""
+    would pass it, and what came before stays on disk. A release read again, which the limit
+    counts, is answered by esmis's cache."""
     monkeypatch.setattr(probe, "LIMIT", 10)
     assert probe.main(["--keep", str(tmp_path)]) == 1
-    assert len(upstream.sent) == 10, "one page and three files of releases recorded"
+    assert len(upstream.sent) == 7, "one page and three releases of November 2019 with their files"
     assert len((tmp_path / "manifest.tsv").read_text(encoding="utf-8").splitlines()) == 3
     assert "stopped: the limit of 10 requests" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
     ("fails", "sent", "kept"),
-    [("findByIdentifier", 1, 0), ("findById/95546", 5, 1), ("95622/ORIG", 14, 5)],
-    ids=["the list", "a recorded release", "a file of esmis's download"],
+    [("findByIdentifier", 1, 0), ("findById/95546", 4, 1), ("95622/ORIG", 11, 5)],
+    ids=["the list", "a release read first", "a file of esmis's download"],
 )
 def test_a_run_stops_at_the_first_request_that_fails(
     upstream: Upstream,
@@ -333,18 +320,12 @@ def test_a_run_stops_at_the_first_request_that_fails(
     assert len(upstream.sent) == sent, "a run that stopped is not sent again"
 
 
-@pytest.mark.parametrize(
-    ("fails", "attempts"), [("findById/95545", 1), ("95622/R1", 4)], ids=["recorded", "esmis's"]
-)
-def test_only_a_request_of_esmis_s_client_is_tried_again(
-    upstream: Upstream,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    fails: str,
-    attempts: int,
+@pytest.mark.parametrize("fails", ["findById/95545", "95622/R1"], ids=["a release", "a file"])
+def test_each_request_is_tried_again_by_esmis_s_client(
+    upstream: Upstream, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails: str
 ) -> None:
-    """A 503 to a recorded request ends the run, and one to a request of esmis's client after
-    its fourth attempt, which ``ATTEMPTS`` counts (conventions §10, kind 4)."""
+    """A 503 ends the run after the fourth attempt of esmis's client, which ``ATTEMPTS``
+    counts for every request (conventions §10, kind 4)."""
 
     def at_once(policy: RetryPolicy, attempt: int, *, retry_after: float | None = None) -> object:
         return None if attempt >= policy.max_attempts else 0.0
@@ -352,7 +333,7 @@ def test_only_a_request_of_esmis_s_client_is_tried_again(
     monkeypatch.setattr(RetryPolicy, "delay", at_once)
     upstream.fails, upstream.status = fails, 503
     assert probe.main(["--keep", str(tmp_path)]) == 1
-    assert sum(fails in url for url in upstream.sent) == attempts
+    assert sum(fails in url for url in upstream.sent) == 4
     assert fails in upstream.sent[-1]
 
 
@@ -411,7 +392,7 @@ def test_the_three_releases_of_november_2019_differ_in_their_id_alone() -> None:
     """One time and one set of names: only an id tells one of them."""
     releases = [
         release
-        for item in probe.RECORDED
+        for item in probe.NOVEMBER_2019
         for release in recorded_releases("release_find_by_id", str(item.release))
     ]
     assert [release.id for release in releases] == ["95545", "95546", "95544"]
@@ -452,11 +433,26 @@ def test_kept_files_are_read_again_without_a_request(
     assert upstream.sent == []
 
 
-def test_the_probe_imports_nothing_private_of_its_dependency() -> None:
-    """The tasks and the models of xippios-usda-esmis, never its ``_client`` or ``api``."""
+def test_the_probe_sends_through_esmis_s_tasks_and_nothing_of_this_package() -> None:
+    """The tasks and the models of xippios-usda-esmis, never its ``_client`` or ``api``
+    (sdk-core ADR-0021, decision 1), and no client of this package or of its own, nor core's
+    recorder (conventions §6; sdk-core ADR-0033, decision 1)."""
     tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
     imported = {
         node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module
+    } | {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+    names = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
     }
     esmis = {name for name in imported if name.startswith("xippios.usda.esmis")}
     assert esmis == {"xippios.usda.esmis", "xippios.usda.esmis.models"}
+    assert not {"xippios.usda.wasde._client", "xippios.core.testing", "httpx"} & imported
+    assert not {"AsyncClient", "ClientConfig", "client"} & names

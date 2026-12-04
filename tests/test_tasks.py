@@ -1949,6 +1949,14 @@ def test_the_package_reads_no_variable() -> None:
     assert not hasattr(_client, "API_KEY_ENV")
 
 
+def test_the_package_holds_no_client() -> None:
+    """``_client.py`` holds what the package contract reads, ``SOURCE`` and ``ENV_VARS``, and no
+    client: every request of the tasks and of the scripts goes through xippios-usda-esmis's
+    tasks, whose limiter alone paces ESMIS (conventions §6; sdk-core ADR-0033, decision 1)."""
+    assert _client.__all__ == ["ENV_VARS", "SOURCE"]
+    assert not {"client", "config", "BASE_URL", "RATE_LIMIT"} & set(vars(_client))
+
+
 def test_the_server_s_instructions_stand_in_the_tasks_module() -> None:
     """``mcp.py`` holds no line of the source: core reads ``MCP_INSTRUCTIONS`` from here."""
     assert wasde_mcp.build().instructions == tasks.MCP_INSTRUCTIONS
