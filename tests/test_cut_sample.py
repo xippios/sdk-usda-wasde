@@ -392,6 +392,22 @@ def test_a_cut_that_is_not_each_table_s_first_groups_is_refused(
     assert not (tmp_path / "files").exists()
 
 
+def test_a_cut_whose_records_are_not_the_pages_own_in_their_order_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where the tree's cut gives the cut's records too, the script still writes nothing unless
+    each of them is one of the pages' own in their order: here both cuts keep the first two
+    regions, the second before the first."""
+    monkeypatch.setattr(script, "FILES", tmp_path / "files")
+    reordered = grouped(CHINA, WORLD)
+    monkeypatch.setattr(script, "first_groups", lambda content, groups: reordered)
+    monkeypatch.setattr(script, "tables_first_groups", lambda content, groups: reordered)
+    kept = kept_file(tmp_path, grouped(WORLD, CHINA, INDIA))
+    with pytest.raises(SystemExit, match="nothing written"):
+        script.main(["--release", "95483", *kept, "--keep", "sr18", "--groups", "2"])
+    assert not (tmp_path / "files").exists()
+
+
 @pytest.mark.parametrize(
     ("arguments", "refused"),
     [
