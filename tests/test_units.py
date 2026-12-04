@@ -504,7 +504,9 @@ def test_a_record_as_0_3_0_dumps_it_validates_without_unit_source() -> None:
 
     ``WasdeRecord(**fields)``, ``model_validate`` and ``model_validate_json`` of a record as
     0.3.0 dumps it stand in 0.3.0's released signature: the field is added with a default,
-    ``None``, so none of the three breaks (sdk-core ADR-0012).
+    ``None``, so none of the three is refused. An added surface alone makes a patch, and a call
+    that was answered before and is refused breaks (conventions §12; sdk-core ADR-0039,
+    decision 1; https://github.com/xippios/sdk-core/issues/657).
     """
     before = sample("sr14")[0]
     fields = before.model_dump(exclude={"unit_source"})
