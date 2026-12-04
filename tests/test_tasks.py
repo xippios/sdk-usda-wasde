@@ -1448,14 +1448,20 @@ def test_a_refused_report_pdf_gives_way_to_the_pdf_listed_before_it(
 ) -> None:
     """No call that 0.3.0 answered is refused: where the report's PDF cannot be read, the
     revision PDF that ESMIS lists before it, the file 0.3.0 read, answers, and the note says
-    why (https://github.com/xippios/sdk-core/issues/657). The July 2010 PDF's recorded
-    download serves the revision's URL (conventions §10, kind 3). Three requests: the
-    release, the report's PDF and the revision's."""
+    why (https://github.com/xippios/sdk-core/issues/657). Three requests: the release, the
+    report's PDF and the revision's.
+
+    NOT RECORDED: the July 2010 PDF's recorded download serves the revision's URL, a file that
+    ESMIS was not recorded serving, so the test asserts only the requests it sent and what the
+    task does with the body served there, the pages that ``parse_wasde_pdf`` reads of it, and
+    never what ESMIS serves at that URL (conventions §10, kind 3).
+    """
     release = june_2006(respx_mock)
     report = cut_pdf(respx_mock, REPORT_2006)
     revision = replay_fixture("download_release_file", "wasde-07-09-2010_pdf", url=REVISION_2006)
     result = tasks.get_report_text(2006, 6, release_id=95714)
-    assert result.data == [page.text for page in parse_wasde_pdf(PDF_SAMPLE)]
+    served = PDF_SAMPLE  # the body of the replayed download, the July 2010 PDF whole
+    assert result.data == [page.text for page in parse_wasde_pdf(served)]
     assert (result.meta.endpoint, result.meta.vintage) == ("wasde-06-09-2006_revision.pdf", "95714")
     assert result.meta.request == {
         "year": 2006,
