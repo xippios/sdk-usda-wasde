@@ -14,8 +14,9 @@ The parser tests read samples of a release's files under
   writes ``sr12_sr37.xml``), behind its month where ``--prefix`` names one (``--prefix
   2014_10`` writes ``2014_10_sr12_sr37.xml``). ``--groups N`` cuts each table of the pages
   kept to its first N groups (``first_groups``), byte for byte, and names the sample after it
-  (``--keep sr18 --groups 2`` writes ``sr18_first2.xml``); its records must be the first ones
-  of each table of those pages, in their order, or nothing is written.
+  (``--keep sr18 --groups 2`` writes ``sr18_first2.xml``); its records must be those of each
+  table's first N groups as ElementTree finds them (``tables_first_groups``), each of them one
+  of the pages' own in their order, or nothing is written.
 - ``xls``: ``wasde_xls/<case>.xls``, the sheets ``--sheet`` names, in that order, copied
   cell by cell into a new workbook written with xlwt: every cell that holds a value, at
   its row and column, with its type (text, number, boolean) and its value as xlrd reads
@@ -280,25 +281,49 @@ def first_groups(content: bytes, groups: int) -> bytes:
     return b"".join(kept)
 
 
+def tables_first_groups(content: bytes, groups: int) -> bytes:
+    """The XML ``content`` as ElementTree reads it, each table cut to its first ``groups`` groups.
+
+    The groups that ``first_groups`` keeps, each collection of a report item's children cut to
+    its first ``groups``, found by the tree and not by byte offsets, so ``grouped`` reads in it
+    the records that a cut of each table's first groups gives.
+    """
+    root = ET.fromstring(content)
+    for collection in root.iterfind("./*/*/*/*"):
+        if collection.tag.endswith("_Collection"):
+            del collection[groups:]
+    return ET.tostring(root)
+
+
 def grouped(sample: Sample, groups: int) -> Sample:
     """The XML sample cut to each table's first ``groups`` groups, named after it.
 
-    The cut and the pages it was cut from are read by ``parse_wasde_xml``.
+    ``parse_wasde_xml`` reads the cut, the pages it was cut from, and those pages with each
+    table cut to its first ``groups`` groups by ``tables_first_groups``. The cut's records must
+    be the last one's, in their order, and each of them one of the pages' own, in their order.
 
     Raises:
-        SystemExit: A record of the cut that is not one of the pages', in their order.
+        SystemExit: The cut gives other records than each table's first groups, or a record
+            that is not one of the pages', in their order.
     """
     content = first_groups(sample.content, groups)
     with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-cut-") as directory:
         cut_path, pages_path = Path(directory) / "cut.xml", Path(directory) / "pages.xml"
+        first_path = Path(directory) / "first.xml"
         cut_path.write_bytes(content)
         pages_path.write_bytes(sample.content)
+        first_path.write_bytes(tables_first_groups(sample.content, groups))
         kept, read = parse_wasde_xml(cut_path), parse_wasde_xml(pages_path)
+        first = parse_wasde_xml(first_path)
     rest = iter(read)
-    if not kept or not all(any(record == other for other in rest) for record in kept):
+    if (
+        not kept
+        or kept != first
+        or not all(any(record == other for other in rest) for record in kept)
+    ):
         raise SystemExit(
-            f"the cut of {sample.case} to {groups} groups gives records that are not the pages' "
-            "own in their order; nothing written"
+            f"the cut of {sample.case} to {groups} groups gives records that are not each "
+            "table's first groups of the pages' own, in their order; nothing written"
         )
     return Sample(
         f"{sample.case}_first{groups}",
