@@ -1,4 +1,4 @@
-r"""Cut samples from one WASDE release's file and record its download fixture.
+r"""Cut samples from one WASDE release's file.
 
 The parser tests read samples of a release's files under
 ``tests/fixtures/files/<file_kind>/<case>.<ext>``, each under 256 KiB (sdk-core ADR-0040 decision
@@ -39,51 +39,37 @@ writes a downloaded file whole to a path before anything is cut, so that no late
 costs a second download.
 
 Any other run downloads the file once, the one ``--name`` names or the first of the release's
-files in the format, 2 requests without a key. A run without ``--fixture`` reaches ESMIS through
-xippios-usda-esmis's tasks alone (conventions §2; sdk-core ADR-0021): its
-``download_release_file`` reads the release and the file, at most 8 attempts with the 4
-that esmis's client gives each. A run with ``--fixture`` reads the release by esmis's
-``get_release`` (at most 4 attempts), whose files ``Release.release_files()`` reads, and
-sends the file's GET by core's ``send_once`` through this package's client, once and never
-retried, as core's recorder sends it, so at most 5 attempts: the fixture records that
-exchange, which esmis's ``download_release_file`` writes to a file and returns none of. The
-docstring of ``_client.py`` names every request that goes through this package's client. The
-script imports xippios-usda-esmis's tasks alone, nothing private of it
-(https://github.com/xippios/sdk-usda-wasde/issues/29).
+files in the format, 2 requests without a key, through xippios-usda-esmis's tasks alone and
+nothing of this package, so that esmis's limiter alone paces ESMIS (conventions §2 and §6;
+sdk-core ADR-0033, decision 1): its ``download_release_file`` reads the release and the file,
+at most 8 attempts with the 4 that esmis's client gives each. The script imports
+xippios-usda-esmis's tasks alone, nothing private of it (sdk-core ADR-0021, decision 1;
+https://github.com/xippios/sdk-usda-wasde/issues/29).
 
-``--fixture <case>`` also writes the download's replay fixture,
-``tests/fixtures/download_release_file/<file>_<ext>.json`` (``wasde1026_xml.json``), or the
-case ``--case`` names, the exchange esmis's ``download_release_file`` task sends, recorded
-by core's ``fixture_from_response`` (a binary body stored base64, ``allow_binary``). Where
-the sample ``<case>`` is not the whole file, the script rewrites the fixture in its own
-step before the write (sdk-core ADR-0042, decision 4): the response body becomes the
-sample and the response is marked ``sample`` with the whole file's ``original_bytes`` and
-``sha256`` (sdk-core ADR-0020, amendment 2026-11-18, point a), never ``truncated``, which
-is the recorder's cut. Everything else is the recorded exchange as core keeps it, and
-core's ``write_fixture`` writes it as ``record`` writes a fixture. The fixture file escapes its
-body, so an XML sample of about 240 KB or less, or a binary one of about 190 KB or less
-in base64, keeps it under 256 KiB; a larger one is refused.
+The script records no exchange, since this package's own client sends nothing to ESMIS and
+esmis's ``download_release_file`` writes the file and returns none. The download fixtures under
+``tests/fixtures/download_release_file/`` were recorded by earlier runs of it, which sent the
+file's GET by core's ``send_once`` through this package's own client and wrote the sample as
+the body, marked ``sample`` with the whole file's ``original_bytes`` and ``sha256`` (sdk-core
+ADR-0020, amendment 2026-11-18, point a); they stand as recorded.
 
 ``--sha256`` refuses to write anything when the downloaded file is not the one expected,
 e.g. when WAOB reposted the release. Run from the repository root::
 
     uv run python scripts/cut_sample.py --release 796099 --keep sr12,sr37 \
-        --keep sr08,sr35,sr36 --fixture sr08_sr35_sr36 --sha256 85e67ec8...
-    uv run python scripts/cut_sample.py --release 796099 --keep sr11,sr24 \
-        --fixture sr11_sr24 --case wasde1026_xml_sr11_sr24 --sha256 85e67ec8...
+        --keep sr08,sr35,sr36 --sha256 85e67ec8...
+    uv run python scripts/cut_sample.py --release 796099 --keep sr11,sr24 --sha256 85e67ec8...
     uv run python scripts/cut_sample.py --release 796099 --keep sr14 --keep sr15 \
-        --keep sr17 --fixture sr14 --case wasde1026_xml_sr14 --sha256 85e67ec8...
+        --keep sr17 --sha256 85e67ec8...
     uv run python scripts/cut_sample.py --release 796099 --format xls \
         --sheet "WASDE Text" --sheet "Page 8" --sheet "Page 12" --sheet "Page 13" \
-        --sheet "Page 14" --sheet "Page 15" \
-        --fixture wasde_text_page_8_page_12_page_13_page_14_page_15 --sha256 5beb5732...
-    uv run python scripts/cut_sample.py --release 95659 --format pdf \
-        --fixture wasde-07-09-2010
+        --sheet "Page 14" --sheet "Page 15" --sha256 5beb5732...
+    uv run python scripts/cut_sample.py --release 95659 --format pdf
     uv run python scripts/cut_sample.py --release 95607 --prefix 2014_10 \
         --keep sr18,sr35,sr36,sr37 --file <the file> --url https://esmis.nal.usda.gov/... \
         --fetched 2026-11-27T07:53:28Z --sha256 db9cea77...
     uv run python scripts/cut_sample.py --release 95621 --name wasde-08-12-2013.xml \
-        --prefix 2013_08 --keep sr37 --fixture 2013_08_sr37 --save <a path>
+        --prefix 2013_08 --keep sr37 --save <a path>
     uv run python scripts/cut_sample.py --release 95483 --prefix 2024_12 \
         --keep sr10,sr18,sr19,sr20,sr21,sr22,sr23,sr25,sr26,sr27,sr28,sr29,sr30,sr33 \
         --groups 2 --file <the file> --url https://esmis.nal.usda.gov/... \
@@ -91,7 +77,6 @@ e.g. when WAOB reposted the release. Run from the repository root::
 """
 
 import argparse
-import base64
 import dataclasses
 import hashlib
 import io
@@ -104,32 +89,19 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 import xlrd
 import xlwt
 from xippios.core import InvalidRequestError, sync
-from xippios.core.testing import (
-    Scrub,
-    fixture_from_response,
-    fixture_path,
-    fixture_text,
-    send_once,
-    write_fixture,
-)
 from xippios.usda.esmis import tasks as esmis
 
-from xippios.usda.wasde._client import client
 from xippios.usda.wasde.parse import parse_wasde_xml
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ROOT / "tests" / "fixtures" / "files"
-FIXTURES = ROOT / "tests" / "fixtures"
-FIXTURE_DIRECTORY = "download_release_file"
-"""The download fixture's directory: the task whose exchange it is (conventions §10)."""
 KINDS = {"xml": "wasde_xml", "xls": "wasde_xls", "pdf": "wasde_pdf"}
 """Each format's file kind, the directory of its samples under ``tests/fixtures/files/``."""
 CAP = 256 * 1024
-"""The size every sample and fixture file stays under (sdk-core ADR-0040)."""
+"""The size every sample stays under (sdk-core ADR-0040)."""
 OPENING = re.compile(rb'<Report\b[^>]*\s[Nn]ame="wasde"[^>]*>')
 """The root's opening tag: ``<Report Name="wasde">``, or July 2010's, which names itself with
 ``name`` and carries a namespace."""
@@ -172,15 +144,11 @@ class Fetched:
         url: The file's URL, as the release lists it.
         content: The file's bytes.
         fetched: When the file was complete, UTC, to the second.
-        response: The exchange of the file's GET, sent by core's ``send_once`` through this
-            package's client, where the run records the download's fixture; ``None`` where
-            esmis's ``download_release_file`` downloaded the file, or it was on disk.
     """
 
     url: str
     content: bytes
     fetched: datetime
-    response: httpx.Response | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -405,77 +373,28 @@ def copy_sheets(content: bytes, names: Sequence[str]) -> Sample:
 
 def on_disk(path: Path, url: str, fetched: datetime) -> Fetched:
     """A file downloaded before, with the URL and the time recorded at its download."""
-    return Fetched(url, path.read_bytes(), fetched, None)
+    return Fetched(url, path.read_bytes(), fetched)
 
 
-async def fetch(release_id: int, format: str, name: str | None, *, record: bool) -> Fetched:
+async def fetch(release_id: int, format: str, name: str | None) -> Fetched:
     """The release's file named ``name``, or its first in ``format``, downloaded once.
 
-    Without ``record`` by esmis's ``download_release_file``, into a temporary directory that
-    is removed; with ``record`` by core's ``send_once`` through this package's client, so
-    that the fixture records the exchange, after esmis's ``get_release`` read the release.
+    By esmis's ``download_release_file``, into a temporary directory that is removed.
 
     Raises:
-        SystemExit: The release has no file in ``format`` or of that name, or the GET
-            answered no 200.
+        SystemExit: The release has no file in ``format`` or of that name.
     """
-    if not record:
-        with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-cut-") as directory:
-            dest = Path(directory) / f"release.{format}"
-            try:
-                answer = await esmis.download_release_file_async(
-                    release_id, dest=dest, format=format, name=name
-                )
-            except InvalidRequestError as error:
-                raise SystemExit(str(error)) from None
-            content = dest.read_bytes()
-        complete = answer.data.retrieved_at.astimezone(UTC).replace(microsecond=0)
-        return Fetched(str(answer.meta.request["url"]), content, complete, None)
-    files = (await esmis.get_release_async(release_id)).data.release_files()
-    chosen = next(
-        (file for file in files if file.format == format and name in (None, file.name)), None
-    )
-    if chosen is None:
-        wanted = f"{format} file" if name is None else f"{format} file named {name}"
-        listed = ", ".join(file.name for file in files) or "none"
-        raise SystemExit(f"release {release_id} has no {wanted}; its files: {listed}")
-    response = await send_once.async_fn(client, chosen.url, max_read_bytes=None)
-    fetched = datetime.now(UTC).replace(microsecond=0)
-    if response.status_code != 200:
-        raise SystemExit(f"GET {chosen.name} answered HTTP {response.status_code}")
-    return Fetched(chosen.url, response.content, fetched, response)
-
-
-def write_download_fixture(
-    response: httpx.Response, sample: bytes, case: str, *, binary: bool
-) -> Path:
-    """The download's replay fixture: the recorded exchange, its body the sample.
-
-    A sample that is the whole file leaves the exchange as recorded; another becomes the
-    body, marked ``sample`` with the whole file's size and sha256. Core's ``write_fixture``
-    writes it; a fixture of 256 KiB or more is refused and nothing written.
-    """
-    recorded = fixture_from_response(response, scrub=Scrub(allow_binary=binary))
-    content = response.content
-    fixture = recorded
-    if sample != content:
-        body = base64.b64encode(sample).decode("ascii") if binary else sample.decode("utf-8")
-        rewritten = recorded.response.model_copy(
-            update={
-                "body": body,
-                "body_base64": binary,
-                "sample": True,
-                "original_bytes": len(content),
-                "sha256": hashlib.sha256(content).hexdigest(),
-            }
-        )
-        fixture = recorded.model_copy(update={"response": rewritten})
-    path = fixture_path(FIXTURES, FIXTURE_DIRECTORY, case)
-    size = len(fixture_text(fixture).encode())
-    if size >= CAP:
-        raise SystemExit(f"the fixture would be {size} bytes, over 256 KiB")
-    write_fixture(fixture, path)
-    return path
+    with tempfile.TemporaryDirectory(prefix="xippios-usda-wasde-cut-") as directory:
+        dest = Path(directory) / f"release.{format}"
+        try:
+            answer = await esmis.download_release_file_async(
+                release_id, dest=dest, format=format, name=name
+            )
+        except InvalidRequestError as error:
+            raise SystemExit(str(error)) from None
+        content = dest.read_bytes()
+    complete = answer.data.retrieved_at.astimezone(UTC).replace(microsecond=0)
+    return Fetched(str(answer.meta.request["url"]), content, complete)
 
 
 def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -496,8 +415,6 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--groups", type=int, help="xml: cut each table of the pages kept to its first N groups"
     )
     parser.add_argument("--prefix", default="", help="the samples' month, e.g. 2014_10")
-    parser.add_argument("--fixture", help="the sample to record the download fixture with")
-    parser.add_argument("--case", help="the fixture's case; <file>_<ext> by default")
     parser.add_argument("--sha256", help="refuse to write unless the file has this sha256")
     parser.add_argument("--save", type=Path, help="write the downloaded file whole to this path")
     parser.add_argument("--file", type=Path, help="cut this file, downloaded before")
@@ -518,20 +435,20 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         parser.error("--groups keeps 1 group at least")
     if args.file and not (args.url and args.fetched and args.sha256):
         parser.error("--file needs --url, --fetched and --sha256, as its download recorded them")
-    if args.file and (args.fixture or args.name or args.save):
-        parser.error("--file downloads nothing: it takes no --fixture, no --name and no --save")
+    if args.file and (args.name or args.save):
+        parser.error("--file downloads nothing: it takes no --name and no --save")
     if not args.file and (args.url or args.fetched):
         parser.error("--url and --fetched go with --file")
     return args
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Read the file, downloaded once or on disk, and write the samples and the fixture."""
+    """Read the file, downloaded once or on disk, and write the samples."""
     args = arguments(argv)
     if args.file:
         downloaded = on_disk(args.file, args.url, args.fetched)
     else:
-        downloaded = sync(fetch)(args.release, args.format, args.name, record=bool(args.fixture))
+        downloaded = sync(fetch)(args.release, args.format, args.name)
     url, content, fetched = downloaded.url, downloaded.content, downloaded.fetched
     if args.save:
         args.save.parent.mkdir(parents=True, exist_ok=True)
@@ -553,14 +470,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         samples = [
             dataclasses.replace(sample, case=f"{args.prefix}_{sample.case}") for sample in samples
         ]
-    by_case = {sample.case: sample for sample in samples}
     oversized = {
         sample.case: len(sample.content) for sample in samples if len(sample.content) >= CAP
     }
     if oversized:
         raise SystemExit(f"samples over 256 KiB: {oversized}; nothing written")
-    if args.fixture and args.fixture not in by_case:
-        raise SystemExit(f"--fixture {args.fixture} names no sample of {list(by_case)}")
     directory = FILES / KINDS[args.format]
     directory.mkdir(parents=True, exist_ok=True)
     stamp = fetched.isoformat().replace("+00:00", "Z")
@@ -569,13 +483,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         (directory / file).write_bytes(sample.content)
         row = f"| `{KINDS[args.format]}/{file}` | {args.release} | {url} | {len(content)} "
         print(f"{row}| {digest} | {sample.kept} | {stamp} |")  # noqa: T201
-    if args.fixture:
-        assert downloaded.response is not None, "a run with --fixture keeps the exchange"
-        case = args.case or f"{stem}_{extension.lower()}"
-        binary = args.format != "xml"
-        body = by_case[args.fixture].content
-        path = write_download_fixture(downloaded.response, body, case, binary=binary)
-        print(f"fixture: {path.relative_to(ROOT)} ({path.stat().st_size} bytes)")  # noqa: T201
     return 0
 
 

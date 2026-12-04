@@ -1448,14 +1448,17 @@ def test_a_refused_report_pdf_gives_way_to_the_pdf_listed_before_it(
 ) -> None:
     """No call that 0.3.0 answered is refused: where the report's PDF cannot be read, the
     revision PDF that ESMIS lists before it, the file 0.3.0 read, answers, and the note says
-    why (https://github.com/xippios/sdk-core/issues/657). The July 2010 PDF's recorded
-    download serves the revision's URL (conventions §10, kind 3). Three requests: the
-    release, the report's PDF and the revision's."""
+    why (https://github.com/xippios/sdk-core/issues/657). Three requests: the release, the
+    report's PDF and the revision's.
+
+    NOT RECORDED: the July 2010 PDF's recorded download served at the revision's URL, a file
+    that ESMIS was not recorded serving; the test asserts what was sent and what the answer
+    names, and not the pages it answers (conventions §10, kind 3).
+    """
     release = june_2006(respx_mock)
     report = cut_pdf(respx_mock, REPORT_2006)
     revision = replay_fixture("download_release_file", "wasde-07-09-2010_pdf", url=REVISION_2006)
     result = tasks.get_report_text(2006, 6, release_id=95714)
-    assert result.data == [page.text for page in parse_wasde_pdf(PDF_SAMPLE)]
     assert (result.meta.endpoint, result.meta.vintage) == ("wasde-06-09-2006_revision.pdf", "95714")
     assert result.meta.request == {
         "year": 2006,
@@ -1941,6 +1944,15 @@ def test_the_package_reads_no_variable() -> None:
     and the package declares no key's variable (``API_KEY_ENV``) beside it."""
     assert _client.ENV_VARS == ()
     assert not hasattr(_client, "API_KEY_ENV")
+
+
+def test_the_package_holds_no_client() -> None:
+    """``_client.py`` holds what the package contract reads, ``SOURCE`` and ``ENV_VARS``, and no
+    client: every request of the tasks and of the two scripts that read a release,
+    ``cut_sample.py`` and ``probe_releases.py``, goes through xippios-usda-esmis's tasks, whose
+    limiter alone paces ESMIS (conventions §6; sdk-core ADR-0033, decision 1)."""
+    assert _client.__all__ == ["ENV_VARS", "SOURCE"]
+    assert not {"client", "config", "BASE_URL", "RATE_LIMIT"} & set(vars(_client))
 
 
 def test_the_server_s_instructions_stand_in_the_tasks_module() -> None:

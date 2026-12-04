@@ -1,29 +1,24 @@
-"""``scripts/cut_sample.py``'s download and its fixture, offline.
+"""``scripts/cut_sample.py``'s download and its cuts, offline.
 
-Nothing here reaches upstream: the download replays release 796099's recorded entry and
-the recorded download of its XML, and the script's fixture step takes the response a run
-downloaded, here one made in the test, and writes under ``tmp_path``, never under
-``tests/fixtures/``. A sample that is not the whole file becomes the body, marked
-``sample`` with the whole file's size and sha256, and core's ``write_fixture`` writes it
-(sdk-core ADR-0020, amendment 2026-11-18, point a; sdk-core ADR-0042, decision 4). A cut
-of each table's first groups is tested on small files written in the test and on October
-2026's sample of pages 8, 35 and 36.
+Nothing here reaches upstream: the download replays release 796099's recorded entry and the
+recorded download of its XML, and a run writes its samples under ``tmp_path``, never under
+``tests/fixtures/``. The script downloads through xippios-usda-esmis's tasks alone and records
+no fixture. A cut of each table's first groups is tested on small files written in the test
+and on October 2026's sample of pages 8, 35 and 36.
 """
 
 import ast
-import base64
 import hashlib
 import importlib.util
 from pathlib import Path
 from types import ModuleType
 
-import httpx
 import pytest
 import respx
 from xippios.core import sync
-from xippios.core.testing import ReplayFixture, fixture_text, load_fixture, sent_urls
+from xippios.core.testing import ReplayFixture, sent_urls
+from xippios.usda.esmis import __version__ as esmis_version
 
-from xippios.usda.wasde import _client
 from xippios.usda.wasde.parse import parse_wasde_xml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +31,8 @@ WHOLE = HEAD + b"  <sr08></sr08>\n  <sr09></sr09>\n</Report>\n"
 CUT = HEAD + b"  <sr08></sr08>\n</Report>\n"
 KEPT_URL = "https://esmis.nal.usda.gov/sites/default/release-files/1/wasde-10-10-2014.xml"
 FETCHED = "2026-11-27T07:53:28Z"
+ESMIS_CLIENT = f"xippios-usda-esmis/{esmis_version} (+https://github.com/xippios)"
+"""The User-Agent of xippios-usda-esmis's client, in core's one format (conventions §6)."""
 
 
 def load_script() -> ModuleType:
@@ -50,110 +47,41 @@ def load_script() -> ModuleType:
 script = load_script()
 
 
-def downloaded(content: bytes, url: str = URL) -> httpx.Response:
-    """The response of a download, as the script's one GET receives it.
-
-    The response built here is an input of the test, not an answer from ESMIS: the fixture
-    step takes it alone, and no route serves it.
-    """
-    return httpx.Response(
-        200,
-        content=content,
-        headers={"content-type": "application/xml"},
-        request=httpx.Request("GET", url),
-    )
-
-
-def test_a_sample_body_is_marked_sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(script, "FIXTURES", tmp_path)
-    path = script.write_download_fixture(downloaded(WHOLE), CUT, "wasde1026_xml", binary=False)
-    assert path == tmp_path / "download_release_file" / "wasde1026_xml.json"
-    fixture = load_fixture(path)
-    response = fixture.response
-    assert (response.sample, response.truncated) == (True, False)
-    assert response.content == CUT
-    assert response.original_bytes == len(WHOLE)
-    assert response.sha256 == hashlib.sha256(WHOLE).hexdigest()
-    assert fixture.request.url == URL
-    assert path.read_text(encoding="utf-8") == fixture_text(fixture), "written as core writes"
-
-
-def test_a_binary_sample_is_stored_base64(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(script, "FIXTURES", tmp_path)
-    whole, cut = b"\xd0\xcf\x11\xe0 whole workbook", b"\xd0\xcf\x11\xe0 copy"
-    path = script.write_download_fixture(downloaded(whole), cut, "wasde1026_xls", binary=True)
-    response = load_fixture(path).response
-    assert (response.sample, response.body_base64) == (True, True)
-    assert response.body == base64.b64encode(cut).decode("ascii")
-    assert (response.original_bytes, response.sha256) == (
-        len(whole),
-        hashlib.sha256(whole).hexdigest(),
-    )
-
-
-def test_the_whole_file_is_the_exchange_as_recorded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(script, "FIXTURES", tmp_path)
-    path = script.write_download_fixture(downloaded(WHOLE), WHOLE, "whole", binary=False)
-    response = load_fixture(path).response
-    assert (response.sample, response.truncated) == (False, False)
-    assert (response.original_bytes, response.sha256) == (None, None)
-    assert response.content == WHOLE
-
-
-def test_a_fixture_over_the_cap_is_refused_and_nothing_written(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(script, "FIXTURES", tmp_path)
-    monkeypatch.setattr(script, "CAP", 512)
-    with pytest.raises(SystemExit, match="over 256 KiB"):
-        script.write_download_fixture(downloaded(WHOLE * 20), WHOLE * 10, "big", binary=False)
-    assert list(tmp_path.iterdir()) == []
-
-
 def test_a_cut_downloads_through_esmis_s_download_task(replay_fixture: ReplayFixture) -> None:
-    """A run that records no fixture reads the release and its file by xippios-usda-esmis's
-    ``download_release_file``, through esmis's client, never this package's (conventions
-    §2; sdk-core ADR-0021), and keeps no exchange."""
+    """A run reads the release and its file by xippios-usda-esmis's ``download_release_file``,
+    through esmis's client, whose limiter alone paces ESMIS, and through nothing of this
+    package (conventions §2 and §6; sdk-core ADR-0033, decision 1)."""
     release = replay_fixture("release_find_by_id", "796099")
     download = replay_fixture("download_release_file", "wasde1026_xml")
-    fetched = sync(script.fetch)(796099, "xml", None, record=False)
+    fetched = sync(script.fetch)(796099, "xml", None)
     assert fetched.url == URL
     assert fetched.content == SAMPLE.read_bytes(), "the recorded body, here the sample"
-    assert fetched.response is None
+    assert not hasattr(fetched, "response"), "no exchange is kept"
     assert fetched.fetched.microsecond == 0
-    assert download.calls.last.request.headers["user-agent"] != _client.config.user_agent
+    agents = {call.request.headers["user-agent"] for call in (*release.calls, *download.calls)}
+    assert agents == {ESMIS_CLIENT}
     assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [URL])
 
 
-def test_a_recording_reads_the_release_and_sends_its_file_once(
-    replay_fixture: ReplayFixture,
-) -> None:
-    """A run that records the fixture: esmis's ``get_release`` finds the file, and core's
-    ``send_once`` sends its GET once through this package's client, whose exchange the
-    fixture records (https://github.com/xippios/sdk-usda-wasde/issues/29)."""
-    release = replay_fixture("release_find_by_id", "796099")
-    download = replay_fixture("download_release_file", "wasde1026_xml")
-    fetched = sync(script.fetch)(796099, "xml", "wasde1026.xml", record=True)
-    assert fetched.url == URL
-    assert fetched.response is not None
-    assert fetched.content == fetched.response.content == SAMPLE.read_bytes()
-    assert fetched.response.request.headers["user-agent"] == _client.config.user_agent
-    assert (sent_urls(release), sent_urls(download)) == ([RELEASE], [URL])
-
-
-@pytest.mark.parametrize("record", [False, True])
 def test_a_file_is_chosen_by_its_name_and_never_by_its_format_alone(
-    replay_fixture: ReplayFixture, *, record: bool
+    replay_fixture: ReplayFixture,
 ) -> None:
     """A release may list several files of a format, as August 2013's does, so a run names
     the one it reads, and a name that the release lacks is refused with the files it has,
     after the release was read and before a file is requested."""
     release = replay_fixture("release_find_by_id", "796099")
     with pytest.raises(SystemExit, match=r"ORIGwasde1026\.xml.*wasde1026\.xml"):
-        sync(script.fetch)(796099, "xml", "ORIGwasde1026.xml", record=record)
+        sync(script.fetch)(796099, "xml", "ORIGwasde1026.xml")
     assert sent_urls(release) == [RELEASE]
+
+
+def test_a_run_records_no_fixture(capsys: pytest.CaptureFixture[str]) -> None:
+    """The script records no exchange, so it takes no ``--fixture``: this package's own client
+    sends nothing to ESMIS (conventions §6; sdk-core ADR-0021, decision 1)."""
+    with pytest.raises(SystemExit) as caught:
+        script.arguments(["--release", "796099", "--keep", "sr08", "--fixture", "sr08"])
+    assert caught.value.code == 2, "argparse refuses the argument"
+    assert "unrecognized arguments: --fixture sr08" in capsys.readouterr().err
 
 
 def kept_file(directory: Path, content: bytes = WHOLE) -> list[str]:
@@ -205,12 +133,11 @@ def test_a_file_on_disk_that_is_not_the_recorded_one_is_refused(
         (["--url", KEPT_URL], []),
         (["--fetched", FETCHED], []),
         (["--sha256"], []),
-        ([], ["--fixture", "sr08"]),
         ([], ["--name", "wasde-10-10-2014.xml"]),
     ],
-    ids=["no url", "no time", "no sha256", "a fixture", "a name"],
+    ids=["no url", "no time", "no sha256", "a name"],
 )
-def test_a_file_on_disk_needs_its_provenance_and_records_no_exchange(
+def test_a_file_on_disk_needs_its_provenance_and_takes_no_name(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -255,8 +182,10 @@ def test_a_downloaded_file_is_saved_whole_before_it_is_cut(
     assert not (tmp_path / "files").exists()
 
 
-def test_the_script_imports_nothing_private_of_its_dependency() -> None:
-    """The tasks and models of xippios-usda-esmis, never its ``_client`` or ``api``."""
+def test_the_script_sends_through_esmis_s_tasks_and_nothing_of_this_package() -> None:
+    """The tasks of xippios-usda-esmis, never its ``_client`` or ``api`` (sdk-core ADR-0021,
+    decision 1), and no client of this package or of its own, nor core's recorder
+    (conventions §6; sdk-core ADR-0033, decision 1)."""
     tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
     imported = {
         node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module
@@ -266,8 +195,16 @@ def test_the_script_imports_nothing_private_of_its_dependency() -> None:
         if isinstance(node, ast.Import)
         for alias in node.names
     }
+    names = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
     esmis = {name for name in imported if name.startswith("xippios.usda.esmis")}
     assert esmis == {"xippios.usda.esmis"}, esmis
+    assert not {"xippios.usda.wasde._client", "xippios.core.testing", "httpx"} & imported
+    assert not {"AsyncClient", "ClientConfig", "client"} & names
 
 
 def region(name: str, values: tuple[str, ...]) -> bytes:
