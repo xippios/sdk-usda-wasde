@@ -372,14 +372,20 @@ def test_a_file_on_disk_is_cut_to_its_tables_first_groups(
     assert respx_mock.calls.call_count == 0
 
 
-def test_a_cut_whose_records_are_not_the_file_s_first_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "regions",
+    [(CHINA, INDIA), (CHINA, WORLD)],
+    ids=["the later regions", "the first two reordered"],
+)
+def test_a_cut_that_is_not_each_table_s_first_groups_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, regions: tuple[bytes, ...]
 ) -> None:
-    """The script reads the cut and the pages it was cut from, and writes nothing where a
-    record of the cut is not one of theirs in their order, here a cut that drops the first
-    region in place of the last."""
+    """The script reads the cut and the pages it was cut from, and writes nothing where the
+    cut's records are not those of each table's first groups, in their order: here a cut that
+    keeps the second and third regions of three, each record one of the pages' own in their
+    order, and one that keeps the first two regions, the second before the first."""
     monkeypatch.setattr(script, "FILES", tmp_path / "files")
-    monkeypatch.setattr(script, "first_groups", lambda content, groups: grouped(CHINA, WORLD))
+    monkeypatch.setattr(script, "first_groups", lambda content, groups: grouped(*regions))
     kept = kept_file(tmp_path, grouped(WORLD, CHINA, INDIA))
     with pytest.raises(SystemExit, match="nothing written"):
         script.main(["--release", "95483", *kept, "--keep", "sr18", "--groups", "2"])
