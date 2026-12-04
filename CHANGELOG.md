@@ -4,6 +4,106 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.3.1] - 2026-12-04
+
+### Added
+
+- `parse.read_units(path, records)` answers the unit that a release's XLS prints over each value
+  of the U.S. pages, by printed page, as `get_data` reads it, and `parse.wasde_xls` exports it
+  with `unit_pages`, the pages of `UNIT_PAGES` that the records hold, `UNIT_PAGES`, the printed
+  pages 11 to 17 and 31 to 34, and `PLACEHOLDER`, the text that July 2010's sheet `WASDE Text`
+  prints in place of the narrative. `parse.wasde_xml` exports `PAGES`, the printed pages 8 to 37
+  that the tasks ask a month's file for, and `models` exports `UnitSource`, the type of
+  `WasdeRecord.unit_source`.
+  (https://github.com/xippios/sdk-usda-wasde/issues/93)
+- `get_data`'s records of pages 11 to 17 and 31 to 34, those of the United States, carry the
+  unit that the same release's XLS prints over each value, with a new field, `unit_source`,
+  `"xls"`, where 0.3.0 left `unit` empty. A row whose label prints a unit of its own, a price,
+  a ratio or a per-capita figure, keeps `unit` empty, as does every row of a page whose XLS
+  cannot be read or does not print its values as its XML does, and a note says so. Page 32's
+  `Million Pounds /4` brings the note of its mark among the record's footnotes, and a call that
+  keeps a record of those pages reads the XLS within the 27 requests that its description
+  states.
+  (sdk-core ADR-0060, https://github.com/xippios/sdk-usda-wasde/issues/17)
+- `get_data` takes `attribute`, compared by equality with each record's `attribute_label` after
+  the download: `attribute="Ending Stocks"` keeps page 14's `  Ending Stocks` and the world
+  pages' `Ending\r\nStocks` alike. The note of `get_data`'s cap over MCP names it with
+  `usda_wasde_list_attributes`, which lists its values.
+  (sdk-core ADR-0061, https://github.com/xippios/sdk-usda-wasde/issues/32)
+- `list_attributes(year, month, *, search=None)` answers a month's row labels, one
+  `WasdeAttribute` per text as printed, `attribute`, with its `attribute_label` and the tables
+  that print it, 110 to 138 a month in the files read, and takes `release_id` and `name` as the
+  other lists take them. The MCP server serves it as `usda_wasde_list_attributes`.
+  (sdk-core ADR-0061, https://github.com/xippios/sdk-usda-wasde/issues/23)
+- `parse.wasde_xml` exports `label`, which reads a printed text as the `_label` fields do, and
+  `marks`, the footnote marks a text carries, and `parse.wasde_xls` exports `BLOCK_PAGES`, the
+  printed pages whose sheets print a block title over each table, 12 to 15: 0.3.0 exported the
+  three, and its changelog named none of them.
+  (https://github.com/xippios/sdk-usda-wasde/issues/73)
+- `get_data`, `get_report_text`, `list_tables`, `list_commodities` and `list_regions` take
+  `release_id` and `name`, keyword-only, which name the release and the file to read:
+  `release_id` reads the release by its id and walks no list, 3 requests at most where the walk
+  may take 27 (4 and 28 for `get_report_text` where a refused report PDF gives way to the PDF
+  listed before it), and `get_data(2013, 8, name="ORIGwasde-08-12-2013.xml")` reads August 2013's
+  original. An id of another month or publication is refused with both dates, and a name the
+  release lacks with its files. Where the walk finds several releases in the month with a file
+  of the kind read, or the release several files of that kind, `meta.notes` names those not
+  read.
+  (https://github.com/xippios/sdk-usda-wasde/issues/16)
+- `get_data`, `list_tables`, `list_commodities` and `list_regions` answer the months from July
+  2010 to July 2015, all 30 pages, which 0.3.0 refused with `ValidationError` after the
+  download. Twelve of these months were read whole, and a file of yet another form, or one that
+  lacks a page, is still refused whole, since the tasks ask `parse_wasde_xml` for pages 8 to 37
+  by its new `pages`. On the reliability pages 35 to 37 the files from July 2010 to April 2011
+  at least print `average_percent`, `average_difference`, `max_below` and `max_above` in place
+  of the first five of today's statistics.
+  (https://github.com/xippios/sdk-usda-wasde/issues/19)
+
+### Changed
+
+- The package is tested on xippios-usda-esmis 0.4.1, which its bound `~=0.4.0` admits beside
+  0.4.0, and nothing in it changes for that release. That release's nightly run checks the
+  order of WASDE's releases over pages 0 to 4 of WASDE's list. This package's nightly run
+  reads August 2013 and July 2010 by their release ids beside the latest month.
+  (https://github.com/xippios/sdk-usda-wasde/issues/24,
+  https://github.com/xippios/sdk-usda-esmis/pull/100)
+
+### Fixed
+
+- A record of page 14 carries the page's subtitle, `(Rough Equivalent of Rough and Milled
+  Rice)`, the basis of the U.S. rice figures, as its last footnote, with `on` `"table"` and no
+  mark, after the footnotes that 0.3.0 gave it in the same order. On pages 35 to 37 from July
+  2010 to April 2011 the subtitle that names the years of the statistics stands there too,
+  `Differences between projected & final estimate, 1981/82-2009/10 1/`, followed by the note
+  of its mark. 0.3.0 left out every subtitle that is no unit.
+  (https://github.com/xippios/sdk-usda-wasde/issues/76,
+  https://github.com/xippios/sdk-usda-wasde/issues/85)
+- `get_report_text(2010, 7)` answers the narrative of the release's PDF, pages 1 to 5: its
+  workbook's sheet `WASDE Text` holds only a placeholder sentence, which 0.3.0 answered as the
+  narrative, and the task now reads a sheet that holds it alone as one without a narrative.
+  Where the release's PDF cannot be read, or it has none, the placeholder still answers, with a
+  note, and `parse_wasde_xls` answers it as before.
+  (https://github.com/xippios/sdk-usda-wasde/issues/62)
+- A release that lists an original, a revision or a special report beside the report's own file
+  of a kind answers from the report's, which `meta.endpoint` names: a file named `ORIG…` or
+  `R1…`, or whose name runs on after `wasde-MM-DD-YYYY`, is passed over. So `get_data(2013, 8)`
+  reads `wasde-08-12-2013.xml`, the same bytes as the original that 0.3.0 downloaded,
+  `get_report_text` of July and August 2013 reads the workbook without a prefix, whose
+  narrative in July 2013 is the last revision's, and in six months from May 2001 to July 2006
+  it reads the report's PDF, where 0.3.0 read a revision listed before it. Where the report's
+  PDF cannot be read, that revision answers as in 0.3.0, with a note.
+  (https://github.com/xippios/sdk-usda-wasde/issues/20)
+- A record of a projected quarter on page 31, whose `forecast_month` reads `IV*`, carries the note
+  that explains the mark, `Projection.`, with `on` `"forecast_month"`, a new value of that field.
+  0.3.0 kept the mark in `forecast_month` and left its note out.
+  (https://github.com/xippios/sdk-usda-wasde/issues/60)
+- `get_data` answers a note that prints a year as `22/23` whole: 0.3.0 took such a year for the
+  mark of another note and cut the note there. So the note `2/` of page 14's
+  `Beginning Stocks 2/` goes on with the broken kernel rice by year,
+  `22/23- 2.3; 23/24-1.6;24/25—2.8`, as in November 2026, and in October 2016 the note `1/` of
+  page 16's Mexico table with `14/15 = 1,320, Oct-Aug 2015/16 = 1,352`.
+  (https://github.com/xippios/sdk-usda-wasde/issues/60)
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
