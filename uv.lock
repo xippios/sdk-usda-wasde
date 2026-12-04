@@ -1494,14 +1494,14 @@ testing = [
 
 [[package]]
 name = "xippios-usda-esmis"
-version = "0.4.0"
+version = "0.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "xippios-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/47/a2/999beb58540f6ee93a208123c54d13183fdc56f5007b5f80e96356152cc9/xippios_usda_esmis-0.4.0.tar.gz", hash = "sha256:9708c96bb3d299ac10a9dc46bd90ecc55276838f11d470cf7b8f077946b9126e", size = 132289, upload-time = "2026-11-28T21:53:42.182Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/91/49/6a15ab228616333e4bc59aa5fb4d51c2662796c51da12457ab7cbb8dccc1/xippios_usda_esmis-0.4.1.tar.gz", hash = "sha256:368b24c2aa7647891b4141ee9c644061f10e6d6d979aef096e5275d64f5be64e", size = 140409, upload-time = "2026-12-04T00:31:25.945Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/bc/bdbb5fdc44e98947336c57aaa60b463d4ba0151d8860f9c4c40ab838a9ed/xippios_usda_esmis-0.4.0-py3-none-any.whl", hash = "sha256:ade28d45ed8c83c55fee0fc796022db337a901d349411bc9fa894f0445a7530e", size = 125624, upload-time = "2026-11-28T21:53:40.693Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/e4/8cf1c0029564bd80eaadad9184038aa6d59ed70eddff2a5547adfff7543e/xippios_usda_esmis-0.4.1-py3-none-any.whl", hash = "sha256:a73163e545b6b44b5c19b87a4a1f32fe73e82f7cafd1d2af6f19f68fd5ffe331", size = 131157, upload-time = "2026-12-04T00:31:24.604Z" },
 ]
 
 [[package]]
