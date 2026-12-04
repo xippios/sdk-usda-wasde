@@ -16,11 +16,12 @@ downloaded before, and its row gives the URL, the sha256 and the time of that do
 - `wasde_xml/` holds verbatim cuts of a release's XML: the file's leading bytes up to and
   including the root's opening tag, the pages kept (`<srNN>` to `</srNN>`, each with the
   line break and indent before it), the root's closing tag, all as the file has them. A
-  sample is named after the pages it keeps, and each parses to the same records as those
-  pages of the whole file. Nine are October 2026's. Three hold the three older forms,
-  which differ on pages 35 to 37 (`docs/upstream/OBSERVED.md`, "Older and revised files"),
-  behind their month: `2010_07_...` (July 2010) and `2014_10_...` (October 2014) with page
-  18, and `2011_04_...` (April 2011). They are cut from files that
+  sample is named after the pages it keeps, and each but the cut of each table's first
+  groups below parses to the same records as those pages of the whole file. Nine are
+  October 2026's. Three hold the three older forms, which differ on pages 35 to 37
+  (`docs/upstream/OBSERVED.md`, "Older and revised files"), behind their month:
+  `2010_07_...` (July 2010) and `2014_10_...` (October 2014) with page 18, and
+  `2011_04_...` (April 2011). They are cut from files that
   `scripts/probe_releases.py` downloaded on 2026-11-27 and on 2026-12-03. `2013_08_sr37.xml`
   is page 37 of August 2013's file without a prefix, `wasde-08-12-2013.xml`.
 - `wasde_xml/2024_12_sr10_sr18_sr19_sr20_sr21_sr22_sr23_sr25_sr26_sr27_sr28_sr29_sr30_sr33_first2.xml`
@@ -29,8 +30,9 @@ downloaded before, and its row gives the URL, the sha256 and the time of that do
   a `v2`, downloaded on 2026-11-27 beside July 2010's: those 14 pages whole are 1 MB.
   Each table keeps its first two groups, a region, a commodity, a year or a row label each,
   with all it nests, byte for byte; each later group is left out with the bytes before it.
-  So every record of the sample is one of the file's, in the file's order, which
-  `scripts/cut_sample.py --groups` checks before it writes the sample.
+  So the sample gives the records of each table's first two groups, each of them one of the
+  file's, in the file's order, which `scripts/cut_sample.py --groups` checks before it writes
+  the sample.
 - `wasde_xls/` holds the October 2026 release's XLS cut to six sheets, `WASDE Text` (the
   narrative), `Page 8` (whose first cell prints the report month) and `Page 12` to
   `Page 15` (whose block titles name the tables' commodities): a binary workbook

@@ -2,7 +2,7 @@
 
 ``/add-endpoint`` adds them.
 
-The nightly run reads the latest release only, each file kind once, through one
+The nightly run reads the latest release, each file kind once, through one
 session-scoped fixture, ``latest``, as https://github.com/xippios/sdk-usda-wasde/pull/3
 and https://github.com/xippios/sdk-usda-wasde/pull/5 decided: it finds the latest
 release's month by ``list_releases``, runs ``get_data`` for it once, which downloads the
